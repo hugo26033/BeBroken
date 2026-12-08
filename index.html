@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0d1117">
+  <title>QuestLog v3 — RPG & Karma</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Carte Joueur : Avatar évolutif, Niveau, XP, Or & Karma -->
+    <header class="player-card">
+      <div class="hero-showcase">
+        <div class="avatar-box" id="avatar-box" title="Ton skin évolue avec ton niveau !">
+          <div class="avatar-frame" id="avatar-frame">
+            <img id="hero-skin-img" src="./assets/skins/skin_tier1.svg" alt="Avatar RPG" class="hero-skin-img">
+            <span class="avatar-tier-pill" id="avatar-tier-pill">Rang E</span>
+            <span class="avatar-alignment-icon" id="avatar-alignment-icon" title="Alignement Karma"></span>
+          </div>
+          <span class="physique-label" id="physique-label">Chasseur Rang E</span>
+          <select id="skin-select" class="skin-select" title="Choisir un skin débloqué"></select>
+        </div>
+
+        <div class="hero-details">
+          <div class="player-header">
+            <div>
+              <div class="rank-line">
+                <span class="rank-badge" id="player-rank">Novice</span>
+                <span class="prestige-badge hidden" id="prestige-badge">★ Prestige I</span>
+              </div>
+              <h1>Niveau <span id="player-level">1</span> <span class="max-level-hint">/ 50</span></h1>
+              <button type="button" id="btn-prestige" class="btn-prestige hidden" title="Revenir niveau 1 avec +10% XP/PO permanents">★ Ascensionner (Prestige)</button>
+            </div>
+            <div class="badges-right">
+              <div class="streak-badge" id="streak-badge" title="Série globale (100% des tâches journalières accomplies)">
+                🔥 <span id="global-streak">0</span>j
+              </div>
+              <div class="shield-badge" id="shield-badge" title="Boucliers de Série (protègent ta série en cas d'oubli)">
+                🛡️ <span id="streak-shields">0</span>
+              </div>
+              <div class="karma-global-badge" id="karma-global-badge" title="Karma Global cumulé">
+                ⚖️ <span id="global-karma">0</span>
+              </div>
+              <div class="gold-badge" title="Pièces d'or disponibles">
+                🪙 <span id="player-gold">0</span> PO
+              </div>
+            </div>
+          </div>
+
+          <div class="xp-bar-wrapper">
+            <div class="xp-bar-fill" id="xp-bar"></div>
+          </div>
+          <div class="xp-details">
+            <span><span id="quests-completed">0</span> quêtes</span>
+            <span><span id="current-xp">0</span> / <span id="next-level-xp">100</span> XP</span>
+          </div>
+
+          <!-- Statistiques IRL -->
+          <div class="stats-grid">
+            <div class="stat-pill" title="Quêtes Sport">💪 FOR <strong id="stat-str">1</strong></div>
+            <div class="stat-pill" title="Quêtes Études">🧠 INT <strong id="stat-int">1</strong></div>
+            <div class="stat-pill" title="Quêtes Code / Tech">💻 TECH <strong id="stat-tech">1</strong></div>
+            <div class="stat-pill" title="Quêtes Général & Logistique">🛡️ DISC <strong id="stat-disc">1</strong></div>
+          </div>
+
+          <!-- Multiplicateur de Série & Combo du jour -->
+          <div class="multiplier-banner" id="multiplier-banner">
+            <span class="multiplier-total">⚡ Multiplicateur : <strong id="total-multiplier">x1.00</strong></span>
+            <span class="multiplier-breakdown" id="multiplier-breakdown">Série +0% · Combo du jour 0 (+0%)</span>
+          </div>
+
+          <!-- Niveau de Testo (2e arbre de compétences, débloqué Niv. 10) -->
+          <div class="testo-section" id="testo-section">
+            <div class="testo-locked" id="testo-locked">
+              🔒 <strong>Niveau de Testo</strong> — Débloqué au Niveau 10 (défis difficiles & gros buffs)
+            </div>
+            <div class="testo-unlocked hidden" id="testo-unlocked">
+              <div class="testo-header">
+                <span class="testo-title">🩸 Testo <strong>Niv. <span id="testo-level">1</span></strong> <span class="max-level-hint">/ 10</span></span>
+                <span class="testo-decay" id="testo-decay">Érosion : -14 / jour</span>
+              </div>
+              <div class="testo-bar-wrapper">
+                <div class="testo-bar-fill" id="testo-bar"></div>
+              </div>
+              <div class="xp-details">
+                <span>Sources : Quêtes B/A/S, Sport, Journalières Std/Maj</span>
+                <span><span id="testo-xp">0</span> / <span id="testo-next-xp">100</span></span>
+              </div>
+              <div class="testo-perks-list" id="testo-perks-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ÉCHELLE DE KARMA JOURNALIÈRE (Mal <- 0 -> Bien) -->
+      <div class="karma-section">
+        <div class="karma-header">
+          <span class="evil-label">😈 Mal</span>
+          <span class="karma-title">Karma du jour : <strong id="daily-karma-val">0</strong> (<span id="alignment-title">Neutre</span>)</span>
+          <span class="good-label">Bien 😇</span>
+        </div>
+        <div class="karma-scale-wrapper">
+          <div class="karma-half left">
+            <div class="karma-fill-evil" id="karma-bar-evil"></div>
+          </div>
+          <div class="karma-center-mark" title="Équilibre (0)"></div>
+          <div class="karma-half right">
+            <div class="karma-fill-good" id="karma-bar-good"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compétences drôles débloquées -->
+      <div class="perks-section">
+        <span class="perks-title">Compétences débloquées :</span>
+        <div id="perks-list" class="perks-list"></div>
+      </div>
+    </header>
+
+    <!-- Bandeau Boss Hebdomadaire -->
+    <section class="boss-banner" id="boss-banner">
+      <div class="boss-header">
+        <div class="boss-identity">
+          <span class="boss-emoji" id="boss-emoji">🐉</span>
+          <div>
+            <div class="boss-name-row">
+              <strong id="boss-name">Dragon de la Procrastination</strong>
+              <span class="boss-week-tag" id="boss-week-tag">Boss Hebdo</span>
+            </div>
+            <span class="boss-reward-hint" id="boss-reward-hint">Butin : +150 XP · +100 PO · +1 🛡️</span>
+          </div>
+        </div>
+        <span class="boss-hp-text" id="boss-hp-text">250 / 250 PV</span>
+      </div>
+      <div class="boss-bar-wrapper">
+        <div class="boss-bar-fill" id="boss-bar"></div>
+      </div>
+    </section>
+
+    <!-- Navigation par onglets -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="tab-dailies">☀️ Journalières</button>
+      <button class="tab-btn" data-tab="tab-quests">⚔️ Quêtes</button>
+      <button class="tab-btn" data-tab="tab-shop">🍺 Taverne</button>
+    </nav>
+
+    <!-- ONGLET 1 : TÂCHES JOURNALIÈRES -->
+    <section id="tab-dailies" class="tab-content active">
+      <div class="quest-creator">
+        <h2>Nouvelle tâche journalière</h2>
+        <form id="daily-form" class="form-row">
+          <input type="text" id="daily-title" placeholder="Ex: 20 min de lecture, Ranger le bureau, Pas de sucre..." required autocomplete="off" style="flex: 2; min-width: 200px;">
+          <select id="daily-weight" style="flex: 1; min-width: 145px;">
+            <option value="5">Mineure (+5 / -5 Karma)</option>
+            <option value="10" selected>Standard (+10 / -10 Karma)</option>
+            <option value="20">Majeure (+20 / -20 Karma)</option>
+          </select>
+          <button type="submit" class="btn-primary">+ Ajouter</button>
+        </form>
+      </div>
+
+      <div class="quest-board">
+        <div class="board-header">
+          <h2>Routine du jour</h2>
+          <span class="daily-progress-text" id="daily-progress-text">0 / 0 accomplies</span>
+        </div>
+        <ul id="daily-list" class="quest-list"></ul>
+      </div>
+    </section>
+
+    <!-- ONGLET 2 : QUÊTES PONCTUELLES / RÉPÉTABLES -->
+    <main id="tab-quests" class="tab-content">
+      <section class="quest-creator">
+        <h2>Nouvelle Quête</h2>
+        <form id="quest-form">
+          <input type="text" id="quest-title" placeholder="Ex: Faire 30 min de sport, débugger un script..." required autocomplete="off">
+          <textarea id="quest-subtasks" rows="2" placeholder="Étapes optionnelles (1 par ligne, ex: Échauffement, Séance, Étirements)"></textarea>
+          
+          <div class="form-row">
+            <select id="quest-category">
+              <option value="Général">🛡️ Général (+DISC)</option>
+              <option value="Code / Tech">💻 Code / Tech (+TECH)</option>
+              <option value="Sport">💪 Sport (+FOR)</option>
+              <option value="Études">🧠 Études (+INT)</option>
+              <option value="Logistique">📦 Logistique (+DISC)</option>
+            </select>
+
+            <select id="quest-difficulty">
+              <option value="15">Rang D (+15 XP / 10 PO)</option>
+              <option value="35" selected>Rang C (+35 XP / 25 PO)</option>
+              <option value="75">Rang B (+75 XP / 50 PO)</option>
+              <option value="150">Rang A (+150 XP / 100 PO)</option>
+              <option value="300">Rang S (+300 XP / 200 PO)</option>
+            </select>
+
+            <label class="checkbox-label">
+              <input type="checkbox" id="quest-repeatable">
+              Répétable
+            </label>
+          </div>
+
+          <button type="submit" class="btn-primary">+ Ajouter au journal</button>
+        </form>
+      </section>
+
+      <section class="quest-board">
+        <div class="board-header">
+          <h2>Quêtes actives</h2>
+          <select id="filter-category">
+            <option value="ALL">Toutes les catégories</option>
+            <option value="Général">Général</option>
+            <option value="Code / Tech">Code / Tech</option>
+            <option value="Sport">Sport</option>
+            <option value="Études">Études</option>
+            <option value="Logistique">Logistique</option>
+          </select>
+        </div>
+        <ul id="quest-list" class="quest-list"></ul>
+      </section>
+    </main>
+
+    <!-- ONGLET 3 : BOUTIQUE DE RÉCOMPENSES IRL -->
+    <section id="tab-shop" class="tab-content">
+      <div class="quest-board special-shop-card">
+        <div class="board-header" style="margin-bottom: 0.65rem;">
+          <h2>🛡️ Équipement de Série</h2>
+          <span class="daily-progress-text">Possédés : <strong id="shop-shields-count">0</strong></span>
+        </div>
+        <div class="quest-item">
+          <div class="quest-info">
+            <span class="quest-title">Bouclier de Série</span>
+            <span class="quest-meta">Protège automatiquement ta série globale et tes séries journalières si tu manques une journée.</span>
+            <div class="quest-meta">
+              <span class="tag tag-gold" id="shield-cost-tag">Coût : 100 PO</span>
+            </div>
+          </div>
+          <div class="quest-actions">
+            <button type="button" class="btn-buy" id="btn-buy-shield">Acheter</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="quest-creator">
+        <h2>Créer une récompense IRL</h2>
+        <form id="reward-form" class="form-row">
+          <input type="text" id="reward-title" placeholder="Ex: 1h de jeu vidéo, Pâtisserie, Séance ciné..." required style="flex: 2;">
+          <input type="number" id="reward-cost" placeholder="Coût (PO)" min="5" step="5" value="50" required style="width: 110px;">
+          <button type="submit" class="btn-primary">+ Ajouter</button>
+        </form>
+      </div>
+
+      <div class="quest-board">
+        <h2>Récompenses disponibles</h2>
+        <ul id="reward-list" class="quest-list"></ul>
+      </div>
+    </section>
+
+<!-- Configuration Synchronisation Cloud (GitHub Gist) -->
+    <section class="quest-creator sync-panel">
+      <div class="board-header" style="margin-bottom: 0.6rem;">
+        <h2>☁️ Synchronisation GitHub Gist</h2>
+        <span id="sync-status" class="daily-progress-text">Non configuré (Local uniquement)</span>
+      </div>
+      <div class="form-row">
+        <input type="text" id="gist-id" placeholder="ID du Gist (ex: a1b2c3d4...)" style="flex: 1; min-width: 160px;">
+        <input type="password" id="gist-token" placeholder="Token GitHub (ghp_...)" style="flex: 1; min-width: 160px;">
+        <button type="button" id="btn-save-sync" class="btn-primary">Connecter</button>
+        <button type="button" id="btn-force-sync" class="btn-secondary" title="Forcer la synchronisation maintenant">↻ Sync</button>
+      </div>
+    </section>
+    
+    <!-- Sauvegarde & Restauration -->
+    <footer class="data-controls">
+      <button id="btn-export" class="btn-secondary">Exporter (.json)</button>
+      <label class="btn-secondary file-upload">
+        Importer (.json)
+        <input type="file" id="input-import" accept=".json" hidden>
+      </label>
+      <button id="btn-reset" class="btn-danger">Réinitialiser</button>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

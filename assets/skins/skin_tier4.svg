@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg4" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#581c87"/>
+      <stop offset="48%" stop-color="#3b0764"/>
+      <stop offset="80%" stop-color="#180614"/>
+      <stop offset="100%" stop-color="#070208"/>
+    </radialGradient>
+    <linearGradient id="obsidian4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#27272a"/>
+      <stop offset="50%" stop-color="#18181b"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <linearGradient id="gold4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="flame4" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#9f1239"/>
+      <stop offset="50%" stop-color="#9333ea"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <filter id="glow4"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+
+  <rect width="256" height="256" fill="url(#bg4)"/>
+
+  <!-- Violet-Burgundy Energy Flames -->
+  <path d="M 28 240 Q 12 150 64 78 Q 92 42 128 30 Q 164 42 192 78 Q 244 150 228 240" fill="none" stroke="url(#flame4)" stroke-width="10" opacity="0.45" filter="url(#glow4)"/>
+
+  <!-- Tattered Crimson-Violet Cape -->
+  <path d="M 18 256 L 44 134 L 212 134 L 238 256 L 198 244 L 128 256 L 58 244 Z" fill="#4c0519" stroke="#9f1239" stroke-width="1.5"/>
+
+  <!-- Blazing Runic Longsword -->
+  <g transform="translate(204, 24) rotate(22)">
+    <polygon points="0,0 13,26 10,164 -10,164 -13,26" fill="url(#flame4)" filter="url(#glow4)" opacity="0.75"/>
+    <polygon points="0,4 9,26 7,160 -7,160 -9,26" fill="#18181b" stroke="url(#gold4)" stroke-width="1.8"/>
+    <line x1="0" y1="18" x2="0" y2="148" stroke="#f5d0fe" stroke-width="2"/>
+  </g>
+
+  <!-- Spiked Gold-Trimmed Pauldrons -->
+  <path d="M 20 176 L 44 142 L 96 160 L 84 216 L 34 206 Z" fill="url(#obsidian4)" stroke="url(#gold4)" stroke-width="2.2"/>
+  <path d="M 236 176 L 212 142 L 160 160 L 172 216 L 222 206 Z" fill="url(#obsidian4)" stroke="url(#gold4)" stroke-width="2.2"/>
+  <polygon points="28,158 14,132 48,144" fill="url(#gold4)"/>
+  <polygon points="228,158 242,132 208,144" fill="url(#gold4)"/>
+
+  <!-- Warlord Chestplate -->
+  <path d="M 58 256 L 74 164 L 128 186 L 182 164 L 198 256 Z" fill="url(#obsidian4)" stroke="url(#gold4)" stroke-width="2"/>
+  <polygon points="128,192 146,216 128,240 110,216" fill="url(#flame4)" filter="url(#glow4)" opacity="0.8"/>
+  <polygon points="128,198 140,216 128,234 116,216" fill="#fdf4ff" stroke="url(#gold4)" stroke-width="1.5"/>
+
+  <!-- Head & Dark Crown-Helm -->
+  <path d="M 94 108 Q 94 68 128 66 Q 162 68 162 108 L 154 144 Q 142 158 128 160 Q 114 158 102 144 Z" fill="#18181b" stroke="url(#gold4)" stroke-width="1.8"/>
+  <!-- Swept-back Horns / Crest -->
+  <path d="M 94 82 Q 62 46 78 24 Q 94 48 108 66 Z" fill="url(#obsidian4)" stroke="url(#gold4)" stroke-width="1.8"/>
+  <path d="M 162 82 Q 194 46 178 24 Q 162 48 148 66 Z" fill="url(#obsidian4)" stroke="url(#gold4)" stroke-width="1.8"/>
+  <polygon points="128,36 138,68 128,82 118,68" fill="url(#gold4)"/>
+
+  <!-- Fierce Glowing Violet-Magenta Eyes -->
+  <g filter="url(#glow4)">
+    <polygon points="103,112 123,118 119,124 105,119" fill="#e879f9"/>
+    <polygon points="153,112 133,118 137,124 151,119" fill="#e879f9"/>
+  </g>
+  <polygon points="106,114 121,118 119,122 107,118" fill="#ffffff"/>
+  <polygon points="150,114 135,118 137,122 149,118" fill="#ffffff"/>
+</svg>

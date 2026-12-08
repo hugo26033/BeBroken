@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg1" cx="50%" cy="40%" r="65%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#06090f"/>
+    </radialGradient>
+    <linearGradient id="hood1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="50%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="blade1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="50%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur1"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="256" height="256" fill="url(#bg1)"/>
+  <circle cx="128" cy="118" r="88" fill="url(#glow1)"/>
+
+  <!-- Atmospheric mana dust -->
+  <g fill="#38bdf8" opacity="0.65">
+    <circle cx="48" cy="70" r="2"/>
+    <circle cx="206" cy="84" r="2.2"/>
+    <circle cx="66" cy="182" r="1.5"/>
+    <circle cx="195" cy="160" r="1.8"/>
+    <circle cx="155" cy="42" r="1.4"/>
+  </g>
+
+  <!-- Shoulders & Tactical Hoodie -->
+  <path d="M 38 256 L 54 186 Q 74 168 128 166 Q 182 168 202 186 L 218 256 Z" fill="url(#hood1)" stroke="#38bdf8" stroke-opacity="0.28" stroke-width="1.5"/>
+  <!-- Leather shoulder strap -->
+  <path d="M 78 172 L 154 256 L 176 256 L 96 168 Z" fill="#1c1917" stroke="#57534e" stroke-width="1.2"/>
+  <rect x="115" y="205" width="14" height="10" rx="2" fill="#94a3b8" transform="rotate(42 122 210)"/>
+
+  <!-- Collar -->
+  <path d="M 88 166 L 128 192 L 168 166 L 156 150 L 100 150 Z" fill="#0f172a"/>
+
+  <!-- Neck & Head -->
+  <rect x="114" y="138" width="28" height="28" rx="8" fill="#d6b49c"/>
+  <path d="M 114 146 Q 128 158 142 146 L 142 158 Q 128 168 114 158 Z" fill="#9a7b66" opacity="0.5"/>
+
+  <!-- Outer Hood Silhouette -->
+  <path d="M 74 156 Q 68 82 128 54 Q 188 82 182 156 L 162 166 Q 170 100 128 74 Q 86 100 94 166 Z" fill="url(#hood1)" stroke="#475569" stroke-width="1.5"/>
+
+  <!-- Face -->
+  <path d="M 96 106 Q 96 76 128 76 Q 160 76 160 106 L 155 134 Q 144 150 128 152 Q 112 150 101 134 Z" fill="#e5c7b2"/>
+  <!-- Dramatic face shadow -->
+  <path d="M 96 106 Q 112 104 128 106 L 128 152 Q 112 150 101 134 Z" fill="#0f172a" opacity="0.22"/>
+
+  <!-- Sharp Anime Hair Bangs -->
+  <path d="M 92 108 Q 92 68 128 66 Q 164 68 164 108 L 154 94 L 148 110 L 136 90 L 126 112 L 116 92 L 106 110 L 100 96 Z" fill="#0f172a"/>
+
+  <!-- Glowing Eyes -->
+  <g filter="url(#blur1)" opacity="0.8">
+    <ellipse cx="112" cy="116" rx="7" ry="2.5" fill="#38bdf8"/>
+    <ellipse cx="144" cy="116" rx="7" ry="2.5" fill="#38bdf8"/>
+  </g>
+  <polygon points="106,115 118,114 116,118 108,118" fill="#e0f2fe"/>
+  <polygon points="138,114 150,115 148,118 140,118" fill="#e0f2fe"/>
+
+  <!-- Subtle determined mouth -->
+  <path d="M 121 138 Q 128 136 135 138" stroke="#7c5c49" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+
+  <!-- Weathered Steel Dagger (Right side) -->
+  <g transform="translate(184, 128) rotate(14)">
+    <path d="M 0 0 L 10 18 L 6 72 L -6 72 L -10 18 Z" fill="url(#blade1)" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1"/>
+    <line x1="0" y1="6" x2="0" y2="68" stroke="#f8fafc" stroke-width="1.2" opacity="0.7"/>
+    <rect x="-13" y="70" width="26" height="6" rx="2" fill="#334155"/>
+    <rect x="-4" y="76" width="8" height="22" rx="2" fill="#1e293b"/>
+    <circle cx="0" cy="100" r="4" fill="#64748b"/>
+  </g>
+</svg>
