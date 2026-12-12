@@ -26,6 +26,7 @@ let state = loadState();
 let syncConfig = loadSyncConfig();
 let activeCategory = 'Toutes';
 let trendsDays = 7;
+let selectedGaugeId = null;
 const openScienceIds = new Set();
 
 function escapeHtml(str) {
@@ -88,6 +89,7 @@ function renderTopbar() {
 
 function renderGauges() {
   const grid = document.getElementById('gauges-grid');
+  const strip = document.getElementById('gauge-detail-strip');
   if (!grid) return;
 
   grid.innerHTML = state.gauges.map(g => {
@@ -95,40 +97,43 @@ function renderGauges() {
     const deltaCls = delta > 0 ? 'pos' : delta < 0 ? 'neg' : 'zero';
     const deltaStr = delta > 0 ? `+${delta}` : `${delta}`;
     const baselinePos = Math.max(0, Math.min(100, g.baseline ?? 45));
-    const showScience = openScienceIds.has(`g_${g.id}`);
+    const isSelected = selectedGaugeId === g.id;
 
     return `
-      <article class="gauge-card">
-        <div class="gauge-top">
-          <div class="gauge-title-wrap">
-            <span class="gauge-icon">${escapeHtml(g.icon)}</span>
-            <div>
-              <div class="gauge-name">${escapeHtml(g.name)}</div>
-              <div class="gauge-sub">${escapeHtml(g.subtitle)}</div>
-            </div>
-          </div>
-          <div class="gauge-value-wrap">
-            <span class="gauge-value" style="color:${escapeHtml(g.color)}">${g.value}%</span>
-            <span class="gauge-delta ${deltaCls}">${deltaStr} auj.</span>
-          </div>
+      <div class="gauge-col ${isSelected ? 'selected' : ''}" data-select-gauge="${escapeHtml(g.id)}" title="${escapeHtml(g.subtitle)} (cliquer pour détail)">
+        <div class="gauge-col-top">
+          <span class="gauge-value" style="color:${escapeHtml(g.color)}">${g.value}%</span>
+          <span class="gauge-delta ${deltaCls}">${deltaStr}</span>
         </div>
-
-        <div class="gauge-bar-track" title="Baseline : ${baselinePos}%">
-          <div class="gauge-bar-fill" style="width:${g.value}%; background:${escapeHtml(g.color)}"></div>
-          <div class="gauge-baseline-tick" style="left:${baselinePos}%"></div>
+        <div class="gauge-vtrack">
+          <div class="gauge-vfill" style="height:${g.value}%; background:${escapeHtml(g.color)}"></div>
+          <div class="gauge-vbaseline" style="bottom:${baselinePos}%" title="Baseline ${baselinePos}%"></div>
         </div>
-
-        ${g.cappedBy ? `<div class="gauge-cap-warning">Plafonné à ${g.cappedBy.cap}% (${escapeHtml(g.cappedBy.gaugeName)} ${g.cappedBy.sourceValue}%)</div>` : ''}
-
-        ${g.scienceSummary ? `
-          <button type="button" class="gauge-science-btn" data-toggle-science="g_${escapeHtml(g.id)}">
-            ${showScience ? '▾ Masquer mécanisme' : '▸ Mécanisme physio'}
-          </button>
-          ${showScience ? `<div class="gauge-science-note">${escapeHtml(g.scienceSummary)}</div>` : ''}
-        ` : ''}
-      </article>
+        <div class="gauge-col-label">
+          <span class="gauge-icon">${escapeHtml(g.icon)}</span>
+          <span class="gauge-name">${escapeHtml(g.name)}</span>
+          ${g.cappedBy ? `<span class="gauge-cap-dot" title="Plafonné à ${g.cappedBy.cap}%">⚠ ${g.cappedBy.cap}%</span>` : ''}
+        </div>
+      </div>
     `;
   }).join('');
+
+  if (strip) {
+    const sel = state.gauges.find(g => g.id === selectedGaugeId);
+    if (!sel) {
+      strip.classList.add('hidden');
+      strip.innerHTML = '';
+    } else {
+      strip.classList.remove('hidden');
+      strip.innerHTML = `
+        <div>
+          <strong>${escapeHtml(sel.icon)} ${escapeHtml(sel.name)}</strong> (${escapeHtml(sel.subtitle)}) — ${escapeHtml(sel.scienceSummary || '')}
+          ${sel.cappedBy ? `<span class="gauge-cap-warning"> · Plafonné à ${sel.cappedBy.cap}% par ${escapeHtml(sel.cappedBy.gaugeName)} (${sel.cappedBy.sourceValue}%)</span>` : ''}
+        </div>
+        <button type="button" class="science-toggle" data-select-gauge="${escapeHtml(sel.id)}">✕</button>
+      `;
+    }
+  }
 }
 
 function renderCategoryFilters() {
@@ -150,104 +155,78 @@ function renderProtocols() {
   const entries = state.logs[state.currentDate]?.entries || {};
   const gaugeById = Object.fromEntries(state.gauges.map(g => [g.id, g]));
 
-  // Statistiques de complétion (hors frictions)
-  const positiveProtos = state.protocols.filter(p => p.active !== false && p.type !== 'friction');
-  const doneCount = positiveProtos.filter(p => {
-    if (p.type === 'rolling_weekly') {
-      return getRollingTotal(state, p.id) >= p.target;
-    }
+  const isDone = (p) => {
+    if (p.type === 'friction') return (entries[p.id] || 0) > 0;
+    if (p.type === 'rolling_weekly') return getRollingTotal(state, p.id) >= p.target;
     return (entries[p.id] || 0) >= p.target;
-  }).length;
-  if (hintEl) hintEl.textContent = `${doneCount} / ${positiveProtos.length} objectifs atteints`;
+  };
+
+  const positiveProtos = state.protocols.filter(p => p.active !== false && p.type !== 'friction');
+  const doneCount = positiveProtos.filter(isDone).length;
+  if (hintEl) hintEl.textContent = `${doneCount} / ${positiveProtos.length} validés`;
 
   const visible = state.protocols.filter(p => p.active !== false && (activeCategory === 'Toutes' || p.category === activeCategory));
-  const groups = new Map();
-  for (const p of visible) {
-    if (!groups.has(p.category)) groups.set(p.category, []);
-    groups.get(p.category).push(p);
-  }
+  const todoList = visible.filter(p => !isDone(p));
+  const doneList = visible.filter(p => isDone(p));
 
-  if (groups.size === 0) {
-    container.innerHTML = `<p class="panel-desc">Aucun protocole dans cette catégorie.</p>`;
-    return;
-  }
-
-  container.innerHTML = Array.from(groups.entries()).map(([cat, list]) => `
-    <div>
-      <h3 class="category-group-title">${escapeHtml(cat)}</h3>
-      <div class="protocol-list">
-        ${list.map(p => renderProtocolCard(p, entries[p.id] || 0, gaugeById)).join('')}
+  const renderCol = (title, cls, list, emptyMsg) => `
+    <div class="board-col">
+      <div class="board-col-head ${cls}">
+        <span>${title}</span>
+        <span class="board-count">${list.length}</span>
       </div>
+      ${list.length === 0
+        ? `<div class="empty-col-msg">${emptyMsg}</div>`
+        : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById)).join('')}</tbody></table>`
+      }
     </div>
-  `).join('');
+  `;
+
+  container.innerHTML = `
+    <div class="todo-done-board">
+      ${renderCol('À faire', 'todo', todoList, 'Tout est validé pour aujourd\'hui ✓')}
+      ${renderCol('Fait', 'done', doneList, 'Aucune action validée pour l\'instant')}
+    </div>
+  `;
 }
 
-function renderProtocolCard(p, todayVal, gaugeById) {
+function renderActionRow(p, todayVal, gaugeById) {
   const isFriction = p.type === 'friction';
   const rollingTotal = p.type === 'rolling_weekly' ? getRollingTotal(state, p.id) : 0;
-  const isCompleted = p.type === 'rolling_weekly'
-    ? rollingTotal >= p.target
-    : !isFriction && todayVal >= p.target;
-
-  const cardClasses = [
-    'protocol-card',
-    isCompleted ? 'completed' : '',
-    isFriction ? 'friction' : '',
-    isFriction && todayVal > 0 ? 'has-value' : ''
-  ].filter(Boolean).join(' ');
 
   const impactTags = (p.impacts || []).map(imp => {
     const g = gaugeById[imp.gaugeId];
     if (!g) return '';
     const sign = imp.delta > 0 ? '+' : '';
-    return `<span class="impact-tag ${imp.delta < 0 ? 'neg' : ''}">${escapeHtml(g.icon)} ${sign}${imp.delta} ${escapeHtml(g.name)}</span>`;
+    return `<span class="impact-tag ${imp.delta < 0 ? 'neg' : ''}">${escapeHtml(g.icon)} ${sign}${imp.delta}</span>`;
   }).join('');
+
+  const rollingTag = p.type === 'rolling_weekly'
+    ? `<span class="rolling-inline ${rollingTotal >= p.target ? 'ok' : ''}">7j: ${rollingTotal}/${p.target}${escapeHtml(p.unit)}</span>`
+    : '';
 
   let controlsHtml = '';
   if (p.type === 'boolean') {
     const active = todayVal >= 1;
     controlsHtml = `
-      <button type="button" class="btn-check ${active ? 'active' : ''}" data-toggle-proto="${escapeHtml(p.id)}">
-        ${active ? '✓ Validé aujourd\'hui' : 'Valider'}
+      <button type="button" class="btn-check-sm ${active ? 'active' : ''}" data-toggle-proto="${escapeHtml(p.id)}">
+        ${active ? '✓ Fait' : 'Valider'}
       </button>
     `;
-  } else if (p.type === 'counter' || p.type === 'rolling_weekly' || p.type === 'friction') {
+  } else {
     const step = p.step || 1;
-    const readout = p.type === 'rolling_weekly'
-      ? `${todayVal} ${escapeHtml(p.unit)} auj.`
-      : isFriction
-        ? `${todayVal} ${escapeHtml(p.unit)}`
-        : `${todayVal} / ${p.target} ${escapeHtml(p.unit)}`;
+    const valLabel = isFriction
+      ? `${todayVal}`
+      : p.type === 'rolling_weekly'
+        ? `${todayVal}${escapeHtml(p.unit)}`
+        : `${todayVal}/${p.target}`;
 
     controlsHtml = `
-      <div class="counter-controls">
-        <button type="button" class="btn-step" data-step-proto="${escapeHtml(p.id)}" data-delta="${-step}">−</button>
-        <span class="counter-readout">${readout}</span>
-        <button type="button" class="btn-step" data-step-proto="${escapeHtml(p.id)}" data-delta="${step}">+</button>
-        ${p.type === 'counter' ? `<button type="button" class="btn-max" data-set-proto="${escapeHtml(p.id)}" data-val="${p.target}">Max</button>` : ''}
-      </div>
-    `;
-  }
-
-  let extraBar = '';
-  if (p.type === 'rolling_weekly') {
-    const pct = Math.min(100, Math.round((rollingTotal / p.target) * 100));
-    extraBar = `
-      <div class="rolling-bar-wrap">
-        <div class="rolling-bar-label">
-          <span>Cumul 7 jours : <strong>${rollingTotal} / ${p.target} ${escapeHtml(p.unit)}</strong></span>
-          <span class="${rollingTotal >= p.target ? 'soberg-ok' : ''}">${rollingTotal >= p.target ? 'Seuil actif ✓' : `${pct}%`}</span>
-        </div>
-        <div class="mini-progress-track">
-          <div class="mini-progress-fill ${rollingTotal >= p.target ? 'done' : ''}" style="width:${pct}%"></div>
-        </div>
-      </div>
-    `;
-  } else if (p.type === 'counter') {
-    const pct = Math.min(100, Math.round((todayVal / p.target) * 100));
-    extraBar = `
-      <div class="mini-progress-track">
-        <div class="mini-progress-fill ${pct >= 100 ? 'done' : ''}" style="width:${pct}%"></div>
+      <div class="counter-inline">
+        <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${-step}">−</button>
+        <span class="counter-val-sm">${valLabel}</span>
+        <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${step}">+</button>
+        ${p.type === 'counter' && todayVal < p.target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${p.target}">Max</button>` : ''}
       </div>
     `;
   }
@@ -255,16 +234,19 @@ function renderProtocolCard(p, todayVal, gaugeById) {
   const showSci = openScienceIds.has(`p_${p.id}`);
 
   return `
-    <article class="${cardClasses}">
-      <div class="protocol-head">
-        <span class="protocol-title">${escapeHtml(p.title)}</span>
-        ${p.scienceNote ? `<button type="button" class="science-toggle" data-toggle-science="p_${escapeHtml(p.id)}">🧬</button>` : ''}
-      </div>
-      <div class="protocol-impacts">${impactTags}</div>
-      ${extraBar}
-      <div class="protocol-controls">${controlsHtml}</div>
-      ${showSci && p.scienceNote ? `<div class="protocol-science">${escapeHtml(p.scienceNote)}</div>` : ''}
-    </article>
+    <tr class="action-row ${isFriction ? 'friction-row' : ''}">
+      <td>
+        <div class="action-main">
+          <div class="action-title-line">
+            <span class="action-title">${escapeHtml(p.title)}</span>
+            ${p.scienceNote ? `<button type="button" class="science-toggle" data-toggle-science="p_${escapeHtml(p.id)}" title="Explication scientifique">🧬</button>` : ''}
+          </div>
+          <div class="action-meta">${impactTags}${rollingTag}</div>
+          ${showSci && p.scienceNote ? `<div class="row-science-note">${escapeHtml(p.scienceNote)}</div>` : ''}
+        </div>
+      </td>
+      <td class="action-ctrl-cell">${controlsHtml}</td>
+    </tr>
   `;
 }
 
@@ -346,6 +328,14 @@ document.addEventListener('click', (e) => {
     activeCategory = filterBtn.dataset.cat;
     renderCategoryFilters();
     renderProtocols();
+    return;
+  }
+
+  const selGauge = e.target.closest('[data-select-gauge]');
+  if (selGauge) {
+    const id = selGauge.dataset.selectGauge;
+    selectedGaugeId = selectedGaugeId === id ? null : id;
+    renderGauges();
     return;
   }
 
