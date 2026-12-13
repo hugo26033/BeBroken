@@ -361,6 +361,90 @@ body {
   font-weight: 600;
 }
 
+.board-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-board-toggle {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-board-toggle:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+/* Sous-menus À faire */
+.todo-submenu {
+  border-bottom: 1px solid var(--border);
+}
+
+.todo-submenu:last-child {
+  border-bottom: none;
+}
+
+.todo-submenu-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 12px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.todo-submenu-head:hover {
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.todo-submenu.open > .todo-submenu-head {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.todo-submenu-head.friction .todo-submenu-title {
+  color: var(--rose);
+}
+
+.todo-submenu-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.todo-submenu-chevron {
+  color: var(--accent);
+  font-size: 0.76rem;
+  width: 10px;
+  display: inline-block;
+}
+
+.todo-submenu-count {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
 .action-table {
   width: 100%;
   border-collapse: collapse;

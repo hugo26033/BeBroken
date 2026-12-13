@@ -28,6 +28,7 @@ let activeCategory = 'Toutes';
 let trendsDays = 7;
 let selectedGaugeId = null;
 const openScienceIds = new Set();
+const openTodoCategories = new Set();
 
 function escapeHtml(str) {
   return String(str)
@@ -169,23 +170,78 @@ function renderProtocols() {
   const todoList = visible.filter(p => !isDone(p));
   const doneList = visible.filter(p => isDone(p));
 
-  const renderCol = (title, cls, list, emptyMsg) => `
-    <div class="board-col">
-      <div class="board-col-head ${cls}">
-        <span>${title}</span>
-        <span class="board-count">${list.length}</span>
-      </div>
-      ${list.length === 0
-        ? `<div class="empty-col-msg">${emptyMsg}</div>`
-        : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById)).join('')}</tbody></table>`
-      }
-    </div>
-  `;
+  const groupByCategory = (list) => {
+    const groups = new Map();
+    for (const cat of PROTOCOL_CATEGORIES) groups.set(cat, []);
+    for (const p of list) {
+      const cat = p.category || 'Autres';
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push(p);
+    }
+    return [...groups.entries()].filter(([, items]) => items.length > 0);
+  };
+
+  const renderTodoBody = (list) => {
+    if (list.length === 0) {
+      return '<div class="empty-col-msg">Tout est validé pour aujourd\'hui ✓</div>';
+    }
+    const groups = groupByCategory(list);
+    return groups.map(([cat, items]) => {
+      const isOpen = activeCategory !== 'Toutes' || openTodoCategories.has(cat);
+      const isFrictionCat = cat === 'Friction / Malus';
+      return `
+        <div class="todo-submenu ${isOpen ? 'open' : ''}">
+          <button
+            type="button"
+            class="todo-submenu-head ${isFrictionCat ? 'friction' : ''}"
+            data-toggle-todo-cat="${escapeHtml(cat)}"
+            aria-expanded="${isOpen}"
+          >
+            <span class="todo-submenu-title">
+              <span class="todo-submenu-chevron">${isOpen ? '▾' : '▸'}</span>
+              <span>${escapeHtml(cat)}</span>
+            </span>
+            <span class="todo-submenu-count">${items.length}</span>
+          </button>
+          ${isOpen ? `
+            <div class="todo-submenu-body">
+              <table class="action-table"><tbody>${items.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById)).join('')}</tbody></table>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+  };
+
+  const todoGroups = groupByCategory(todoList);
+  const allTodoOpen = todoGroups.length > 0 && todoGroups.every(([cat]) => openTodoCategories.has(cat));
+  const todoHeaderAction = activeCategory === 'Toutes' && todoGroups.length > 1
+    ? `<button type="button" class="btn-board-toggle" data-toggle-all-todo="${allTodoOpen ? 'close' : 'open'}">${allTodoOpen ? 'Tout replier' : 'Tout déplier'}</button>`
+    : '';
+
+  const renderDoneBody = (list) => list.length === 0
+    ? '<div class="empty-col-msg">Aucune action validée pour l\'instant</div>'
+    : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById)).join('')}</tbody></table>`;
 
   container.innerHTML = `
     <div class="todo-done-board">
-      ${renderCol('À faire', 'todo', todoList, 'Tout est validé pour aujourd\'hui ✓')}
-      ${renderCol('Fait', 'done', doneList, 'Aucune action validée pour l\'instant')}
+      <div class="board-col">
+        <div class="board-col-head todo">
+          <span>À faire</span>
+          <span class="board-head-actions">
+            ${todoHeaderAction}
+            <span class="board-count">${todoList.length}</span>
+          </span>
+        </div>
+        ${renderTodoBody(todoList)}
+      </div>
+      <div class="board-col">
+        <div class="board-col-head done">
+          <span>Fait</span>
+          <span class="board-count">${doneList.length}</span>
+        </div>
+        ${renderDoneBody(doneList)}
+      </div>
     </div>
   `;
 }
@@ -327,6 +383,29 @@ document.addEventListener('click', (e) => {
   if (filterBtn) {
     activeCategory = filterBtn.dataset.cat;
     renderCategoryFilters();
+    renderProtocols();
+    return;
+  }
+
+  const todoCatBtn = e.target.closest('[data-toggle-todo-cat]');
+  if (todoCatBtn) {
+    const cat = todoCatBtn.dataset.toggleTodoCat;
+    if (openTodoCategories.has(cat)) openTodoCategories.delete(cat);
+    else openTodoCategories.add(cat);
+    renderProtocols();
+    return;
+  }
+
+  const toggleAllTodoBtn = e.target.closest('[data-toggle-all-todo]');
+  if (toggleAllTodoBtn) {
+    const action = toggleAllTodoBtn.dataset.toggleAllTodo;
+    if (action === 'close') {
+      openTodoCategories.clear();
+    } else {
+      for (const p of state.protocols) {
+        if (p.active !== false) openTodoCategories.add(p.category || 'Autres');
+      }
+    }
     renderProtocols();
     return;
   }
