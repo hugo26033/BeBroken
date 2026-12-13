@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bebroken-cache-v4';
+const CACHE_NAME = 'bebroken-cache-v5';
 const ASSETS = [
   './',
   './index.html',

@@ -277,6 +277,21 @@ export const DEFAULT_PROTOCOLS = [
     active: true
   },
   {
+    id: 'deep_work_50',
+    title: '50min Deep Work',
+    category: 'Cognition & Langues',
+    type: 'boolean',
+    target: 1,
+    unit: 'session',
+    step: 1,
+    impacts: [
+      { gaugeId: 'focus', delta: 9 },
+      { gaugeId: 'dopamine', delta: 4 }
+    ],
+    scienceNote: 'Bloc de 50 min sans distraction (cycle ultradien) : renforce les circuits attentionnels préfrontaux et la dopamine liée à l\'effort soutenu.',
+    active: true
+  },
+  {
     id: 'friction_caffeine_late',
     title: 'Caféine < 6h avant coucher',
     category: 'Friction / Malus',

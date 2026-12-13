@@ -178,10 +178,22 @@ export function recalculateGauges(state) {
   return state;
 }
 
+function syncMissingDefaultProtocols(state) {
+  if (!Array.isArray(state.protocols)) state.protocols = [];
+  const deleted = new Set(state.deletedDefaultProtocols || []);
+  const existingIds = new Set(state.protocols.map(p => p.id));
+  for (const preset of DEFAULT_PROTOCOLS) {
+    if (!existingIds.has(preset.id) && !deleted.has(preset.id)) {
+      state.protocols.push(deepClone(preset));
+    }
+  }
+}
+
 /**
  * Gère le passage à un nouveau jour avec décroissance exponentielle vers la baseline.
  */
 export function rolloverIfNeeded(state, todayKey = toDateKey()) {
+  syncMissingDefaultProtocols(state);
   if (!state.currentDate) {
     state.currentDate = todayKey;
   }
@@ -313,6 +325,12 @@ export function addProtocol(state, { title, category, type, target, unit, step, 
  */
 export function deleteProtocol(state, protocolId) {
   state.protocols = state.protocols.filter(p => p.id !== protocolId);
+  if (DEFAULT_PROTOCOLS.some(p => p.id === protocolId)) {
+    if (!Array.isArray(state.deletedDefaultProtocols)) state.deletedDefaultProtocols = [];
+    if (!state.deletedDefaultProtocols.includes(protocolId)) {
+      state.deletedDefaultProtocols.push(protocolId);
+    }
+  }
   for (const dateKey of Object.keys(state.logs)) {
     if (state.logs[dateKey]?.entries) {
       delete state.logs[dateKey].entries[protocolId];

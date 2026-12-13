@@ -23,6 +23,7 @@ describe('BeBroken Physiological Engine', () => {
     assert.ok(state.protocols.some(p => p.id === 'eggs_4'));
     assert.ok(state.protocols.some(p => p.id === 'steps_10k'));
     assert.ok(state.protocols.some(p => p.id === 'creatine'));
+    assert.ok(state.protocols.some(p => p.id === 'deep_work_50'));
   });
 
   it('toggling a boolean protocol is idempotent (no infinite farming)', () => {
@@ -124,5 +125,15 @@ describe('BeBroken Physiological Engine', () => {
     assert.equal(series[0].dateKey, '2026-12-10');
     assert.equal(series[2].dateKey, '2026-12-12');
     assert.ok(series[2].snapshot.dopamine >= 0);
+  });
+
+  it('syncs new default protocols onto existing saves without restoring deleted ones', () => {
+    const state = createInitialState('2026-12-12');
+    state.protocols = state.protocols.filter(p => p.id !== 'deep_work_50');
+    deleteProtocol(state, 'english_podcasts');
+
+    rolloverIfNeeded(state, '2026-12-12');
+    assert.ok(state.protocols.some(p => p.id === 'deep_work_50'));
+    assert.equal(state.protocols.some(p => p.id === 'english_podcasts'), false);
   });
 });
