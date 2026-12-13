@@ -632,14 +632,26 @@ setSyncPill('Local', 'var(--border)');
 
 renderAll();
 
+let swRegistration = null;
 if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloading) {
+      reloading = true;
+      window.location.reload();
+    }
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => { swRegistration = reg; })
+      .catch(() => {});
   });
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    swRegistration?.update().catch(() => {});
     const prevDate = state.currentDate;
     rolloverIfNeeded(state);
     if (state.currentDate !== prevDate) {
