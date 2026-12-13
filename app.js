@@ -205,7 +205,7 @@ function renderProtocols() {
           </button>
           ${isOpen ? `
             <div class="todo-submenu-body">
-              <table class="action-table"><tbody>${items.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById)).join('')}</tbody></table>
+              <table class="action-table"><tbody>${items.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById, false)).join('')}</tbody></table>
             </div>
           ` : ''}
         </div>
@@ -221,7 +221,7 @@ function renderProtocols() {
 
   const renderDoneBody = (list) => list.length === 0
     ? '<div class="empty-col-msg">Aucune action validée pour l\'instant</div>'
-    : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById)).join('')}</tbody></table>`;
+    : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById, true)).join('')}</tbody></table>`;
 
   container.innerHTML = `
     <div class="todo-done-board">
@@ -246,7 +246,7 @@ function renderProtocols() {
   `;
 }
 
-function renderActionRow(p, todayVal, gaugeById) {
+function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
   const isFriction = p.type === 'friction';
   const rollingTotal = p.type === 'rolling_weekly' ? getRollingTotal(state, p.id) : 0;
 
@@ -279,8 +279,9 @@ function renderActionRow(p, todayVal, gaugeById) {
 
     controlsHtml = `
       <div class="counter-inline">
+        ${isCompleted && !isFriction ? '<span class="badge-done-sm">✓ Fait</span>' : ''}
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${-step}">−</button>
-        <span class="counter-val-sm">${valLabel}</span>
+        <span class="counter-val-sm ${isCompleted && !isFriction ? 'done' : ''}">${valLabel}</span>
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${step}">+</button>
         ${p.type === 'counter' && todayVal < p.target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${p.target}">Max</button>` : ''}
       </div>

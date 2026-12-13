@@ -536,10 +536,20 @@ body {
   border-color: var(--accent);
 }
 
-.btn-check-sm.active {
+.btn-check-sm.active,
+.badge-done-sm {
   background: rgba(16, 185, 129, 0.16);
   border-color: var(--emerald);
   color: #6ee7b7;
+}
+
+.badge-done-sm {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--emerald);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .counter-inline {
@@ -581,6 +591,10 @@ body {
   font-size: 0.76rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.counter-val-sm.done {
+  color: #6ee7b7;
 }
 
 .science-toggle {
