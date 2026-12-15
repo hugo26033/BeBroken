@@ -10,25 +10,49 @@ import {
   deleteCustomGauge,
   addProtocol,
   deleteProtocol,
-  getHistorySeries
+  getHistorySeries,
+  getProtocolTarget,
+  updateProfile,
+  recalculateGauges,
+  computeSleepDebtHours
 } from '../js/engine.js';
+import {
+  computeAgeYears,
+  computeBmi,
+  estimateBmr,
+  getSleepTargetHours,
+  getStepsTarget,
+  getProteinTargetGrams,
+  getHydrationMl
+} from '../js/profile.js';
 
 describe('BeBroken Physiological Engine', () => {
-  it('initializes with 5 core gauges and user protocols', () => {
+  it('initializes with 5 core gauges, a profile and science-based protocols', () => {
     const state = createInitialState('2026-12-12');
     assert.equal(state.gauges.length, 5);
     const ids = state.gauges.map(g => g.id);
     assert.deepEqual(ids, ['dopamine', 'testosterone', 'focus', 'sleep', 'training']);
+    assert.deepEqual(state.profile, {
+      birthDate: null,
+      sex: 'unspecified',
+      heightCm: null,
+      weightKg: null
+    });
+
     assert.ok(state.protocols.some(p => p.id === 'cold_shower'));
     assert.ok(state.protocols.some(p => p.id === 'eggs_4'));
     assert.ok(state.protocols.some(p => p.id === 'steps_10k'));
     assert.ok(state.protocols.some(p => p.id === 'creatine'));
     assert.ok(state.protocols.some(p => p.id === 'deep_work_50'));
+    assert.ok(state.protocols.some(p => p.id === 'protein_intake'));
+    assert.ok(state.protocols.some(p => p.id === 'hydration'));
+    assert.ok(state.protocols.some(p => p.id === 'morning_light'));
   });
 
   it('toggling a boolean protocol is idempotent (no infinite farming)', () => {
     const state = createInitialState('2026-12-12');
     const initialTesto = state.gauges.find(g => g.id === 'testosterone').value;
+    assert.equal(initialTesto, 45);
 
     setProtocolEntry(state, 'training_session', 1);
     const afterCheck = state.gauges.find(g => g.id === 'testosterone').value;
@@ -70,6 +94,96 @@ describe('BeBroken Physiological Engine', () => {
     assert.equal(getRollingTotal(state, 'cold_shower'), 0);
   });
 
+  it('resets every gauge to its daily baseline on a new day', () => {
+    const state = createInitialState('2026-12-12');
+    setProtocolEntry(state, 'training_session', 1);
+
+    const testo = state.gauges.find(g => g.id === 'testosterone');
+    assert.equal(testo.value, 54);
+
+    rolloverIfNeeded(state, '2026-12-13');
+
+    assert.equal(state.currentDate, '2026-12-13');
+    assert.equal(state.gauges.find(g => g.id === 'testosterone').value, 45);
+    assert.deepEqual(state.logs['2026-12-13'].entries, {});
+    // L'historique de la veille conserve bien le pic de la journée
+    assert.equal(state.logs['2026-12-12'].gaugeSnapshot.testosterone, 54);
+  });
+
+  it('keeps the daily reset even after several skipped days', () => {
+    const state = createInitialState('2026-12-12');
+    setProtocolEntry(state, 'training_session', 1);
+
+    rolloverIfNeeded(state, '2026-12-20');
+
+    assert.equal(state.currentDate, '2026-12-20');
+    assert.equal(state.gauges.find(g => g.id === 'testosterone').value, 45);
+    assert.equal(state.logs['2026-12-20'].gaugeSnapshot.testosterone, 45);
+    assert.equal(state.logs['2026-12-20'].gaugeSnapshot.sleep, 45);
+  });
+
+  it('personalizes baselines and targets from the profile', () => {
+    const profile = {
+      birthDate: '1990-06-15',
+      sex: 'male',
+      heightCm: 180,
+      weightKg: 80
+    };
+    const state = createInitialState('2026-12-12', profile);
+
+    assert.equal(computeAgeYears(profile.birthDate, '2026-12-12'), 36);
+    assert.equal(Number(computeBmi(profile).toFixed(1)), 24.7);
+    assert.equal(estimateBmr(profile, '2026-12-12'), 1750);
+
+    // Age 36 : légère baisse dopaminergique / testiculaire / cognitive
+    assert.equal(state.baseGauges.dopamine, 41);
+    assert.equal(state.baseGauges.testosterone, 43);
+    assert.equal(state.baseGauges.focus, 41);
+    assert.equal(state.baseGauges.training, 38);
+    assert.equal(state.baseGauges.sleep, 45);
+
+    const byId = id => state.protocols.find(p => p.id === id);
+    assert.equal(getProtocolTarget(state, byId('sleep_quality')), 8);
+    assert.equal(getProtocolTarget(state, byId('steps_10k')), 9000);
+    assert.equal(getProtocolTarget(state, byId('protein_intake')), 128);
+    assert.equal(getProtocolTarget(state, byId('hydration')), 2800);
+  });
+
+  it('uses age-specific targets for older adults', () => {
+    const profile = {
+      birthDate: '1955-01-01',
+      sex: 'female',
+      heightCm: 160,
+      weightKg: 60
+    };
+
+    assert.equal(computeAgeYears(profile.birthDate, '2026-12-12'), 71);
+    assert.equal(getSleepTargetHours(profile, '2026-12-12'), 7.5);
+    assert.equal(getStepsTarget(profile, '2026-12-12'), 7000);
+    assert.equal(getProteinTargetGrams(profile, '2026-12-12'), 72);
+    assert.equal(getHydrationMl(profile), 2000);
+    assert.equal(estimateBmr(profile, '2026-12-12'), 1084);
+
+    const state = createInitialState('2026-12-12', profile);
+    assert.equal(state.baseGauges.sleep, 42); // fragmentation après 65 ans
+    assert.equal(state.baseGauges.testosterone, 33); // déclin physiologique
+    assert.equal(state.baseGauges.training, 32);
+  });
+
+  it('applies profile changes immediately to the current day', () => {
+    const state = createInitialState('2026-12-12');
+    updateProfile(state, {
+      birthDate: '1990-01-01',
+      sex: 'male',
+      heightCm: 180,
+      weightKg: 110
+    });
+
+    // IMC 33,9 -> pénalité testostérone, plus déclin lié à l'âge
+    assert.equal(state.gauges.find(g => g.id === 'testosterone').value, 39);
+    assert.equal(state.gauges.find(g => g.id === 'sleep').value, 42);
+  });
+
   it('applies sleep ceiling when sleep drops below threshold', () => {
     const state = createInitialState('2026-12-12');
     state.baseGauges.sleep = 20;
@@ -82,18 +196,34 @@ describe('BeBroken Physiological Engine', () => {
     assert.equal(testo.value, testo.cappedBy.cap);
   });
 
-  it('decays gauges toward baseline on day rollover', () => {
-    const state = createInitialState('2026-12-10');
-    state.baseGauges.dopamine = 82; // baseline is 42, diff = 40, halfLife = 4
-    rolloverIfNeeded(state, '2026-12-14'); // 4 days elapsed -> 42 + 40 * 0.5 = 62
-    assert.equal(state.baseGauges.dopamine, 62);
+  it('caps testosterone and focus when sleep debt accumulates over 7 days', () => {
+    const state = createInitialState('2026-12-12');
+    state.baseGauges.testosterone = 95;
+    state.baseGauges.sleep = 80;
+    state.logs['2026-12-12'].entries.sleep_quality = 5; // cible 8 h -> 3 h de dette
+
+    recalculateGauges(state);
+
+    assert.equal(computeSleepDebtHours(state), 3);
+    const testo = state.gauges.find(g => g.id === 'testosterone');
+    assert.equal(testo.value, 92);
+    assert.ok(testo.cappedBy);
+    assert.equal(testo.cappedBy.cap, 92);
+    assert.match(testo.cappedBy.reason, /Dette de sommeil/);
+  });
+
+  it('does not count unlogged sleep days as zero-hour nights', () => {
+    const state = createInitialState('2026-12-12');
+    rolloverIfNeeded(state, '2026-12-15');
+    assert.equal(computeSleepDebtHours(state), 0);
   });
 
   it('creates and deletes custom gauges and protocols cleanly', () => {
     const state = createInitialState('2026-12-12');
-    addCustomGauge(state, { name: 'Hydratation', icon: '💧', baseline: 50, halfLifeDays: 2 });
+    addCustomGauge(state, { name: 'Hydratation', icon: '💧', baseline: 50 });
     const hydro = state.gauges.find(g => g.name === 'Hydratation');
     assert.ok(hydro);
+    assert.equal(state.gauges.find(g => g.id === hydro.id).value, 50);
 
     addProtocol(state, {
       title: 'Boire 3L eau',

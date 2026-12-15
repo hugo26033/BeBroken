@@ -1,4 +1,13 @@
 import { CORE_GAUGES, DEFAULT_PROTOCOLS } from './presets.js';
+import {
+  DEFAULT_PROFILE,
+  normalizeProfile,
+  getProfileAdjustments,
+  getSleepTargetHours,
+  getStepsTarget,
+  getProteinTargetGrams,
+  getHydrationMl
+} from './profile.js';
 
 /**
  * Retourne la date locale au format YYYY-MM-DD.
@@ -46,19 +55,32 @@ function deepClone(obj) {
 
 /**
  * Crée l'état initial de BeBroken.
+ *
+ * Les jauges démarrent sur leur baseline personnalisée (profil), pas sur une
+ * valeur « gonflée » : chaque journée repart de ce plancher physiologique.
  */
-export function createInitialState(todayKey = toDateKey()) {
+export function createInitialState(todayKey = toDateKey(), profile = DEFAULT_PROFILE) {
   const gauges = deepClone(CORE_GAUGES);
+  const normalizedProfile = normalizeProfile(profile);
+  const adjustments = getProfileAdjustments(normalizedProfile, todayKey);
   const baseGauges = {};
   const snapshot = {};
+
   for (const g of gauges) {
-    baseGauges[g.id] = g.value;
-    snapshot[g.id] = g.value;
+    const baseline = Number.isFinite(Number(g.baseline)) ? Number(g.baseline) : 45;
+    const dailyBase = clamp(Math.round(baseline + (adjustments[g.id] || 0)), 10, 90);
+    g.value = dailyBase;
+    g.rawValue = dailyBase;
+    g.todayDelta = 0;
+    g.cappedBy = null;
+    baseGauges[g.id] = dailyBase;
+    snapshot[g.id] = dailyBase;
   }
 
   return {
-    version: 1,
+    version: 2,
     currentDate: todayKey,
+    profile: normalizedProfile,
     gauges,
     baseGauges,
     protocols: deepClone(DEFAULT_PROTOCOLS),
@@ -69,6 +91,60 @@ export function createInitialState(todayKey = toDateKey()) {
       }
     }
   };
+}
+
+/**
+ * Assure la présence d'un profil normalisé sur les sauvegardes anciennes.
+ */
+export function ensureProfile(state) {
+  state.profile = normalizeProfile(state.profile || DEFAULT_PROFILE);
+  return state.profile;
+}
+
+/**
+ * Calcule la baseline personnalisée de chaque jauge pour une journée.
+ * C'est le point de départ du reset quotidien, avant tout protocole.
+ */
+export function computeDailyBaselines(state, dateKey = state.currentDate) {
+  const adjustments = getProfileAdjustments(state.profile, dateKey);
+  const baselines = {};
+
+  for (const g of state.gauges) {
+    const baseline = Number.isFinite(Number(g.baseline)) ? Number(g.baseline) : 45;
+    baselines[g.id] = clamp(Math.round(baseline + (adjustments[g.id] || 0)), 10, 90);
+  }
+
+  return baselines;
+}
+
+/**
+ * Cible réelle d'un protocole : fixe, ou dérivée du profil (sommeil, pas,
+ * protéines, hydratation).
+ */
+export function getProtocolTarget(state, protocol) {
+  if (!protocol) return 0;
+
+  switch (protocol.targetFromProfile) {
+    case 'sleepHours':
+      return getSleepTargetHours(state.profile, state.currentDate);
+    case 'steps':
+      return getStepsTarget(state.profile, state.currentDate);
+    case 'proteinGrams':
+      return getProteinTargetGrams(state.profile, state.currentDate);
+    case 'hydrationMl':
+      return getHydrationMl(state.profile);
+    default:
+      return Number(protocol.target) || 0;
+  }
+}
+
+/**
+ * Met à jour le profil et recalcule la baseline du jour.
+ */
+export function updateProfile(state, patch = {}) {
+  state.profile = normalizeProfile({ ...(state.profile || {}), ...patch });
+  state.baseGauges = computeDailyBaselines(state, state.currentDate);
+  return recalculateGauges(state);
 }
 
 /**
@@ -111,6 +187,54 @@ export function computeGaugeCeiling(gauge, gaugeMap) {
 }
 
 /**
+ * Dette de sommeil sur une fenêtre glissante (7 jours par défaut).
+ *
+ * On ne compte que les jours où l'utilisateur a réellement saisi une durée :
+ * une journée non renseignée est inconnue, pas une nuit blanche.
+ * Un surplus de sommeil peut partiellement compenser un déficit.
+ */
+export function computeSleepDebtHours(state, endDateKey = state.currentDate, windowDays = 7) {
+  const target = getSleepTargetHours(state.profile, endDateKey);
+  let balance = 0;
+  let knownDays = 0;
+
+  for (let i = 0; i < windowDays; i++) {
+    const key = addDays(endDateKey, -i);
+    const logged = state.logs[key]?.entries?.sleep_quality;
+    if (typeof logged !== 'number' || !Number.isFinite(logged) || logged <= 0) continue;
+    knownDays += 1;
+    balance += Math.min(logged, 16) - target;
+  }
+
+  if (knownDays === 0) return 0;
+  return Math.max(0, Math.round(-balance * 10) / 10);
+}
+
+/**
+ * Plafonds transversaux liés à la dette de sommeil.
+ * Une semaine de restriction chronique abaisse la testostérone de 10–15 %
+ * (Leproult & Van Cauter, JAMA 2011) ; le Focus est aussi touché.
+ */
+export function computeSleepDebtCaps(state) {
+  const debt = computeSleepDebtHours(state);
+  if (debt < 2) return { debt, caps: {} };
+
+  return {
+    debt,
+    caps: {
+      testosterone: {
+        cap: clamp(100 - Math.round(debt * 2.5), 60, 100),
+        reason: 'Dette de sommeil sur 7 jours'
+      },
+      focus: {
+        cap: clamp(100 - Math.round(debt * 1.6), 65, 100),
+        reason: 'Dette de sommeil sur 7 jours'
+      }
+    }
+  };
+}
+
+/**
  * Recalcule la valeur actuelle de toutes les jauges pour `state.currentDate`
  * de manière déterministe (sans dérive en cochant/décochant).
  */
@@ -127,16 +251,17 @@ export function recalculateGauges(state) {
 
   for (const p of state.protocols) {
     if (p.active === false) continue;
+    const target = getProtocolTarget(state, p);
 
     let factor = 0;
     if (p.type === 'rolling_weekly') {
       const rolling = getRollingTotal(state, p.id, today, p.windowDays || 7);
-      factor = p.target > 0 ? clamp(rolling / p.target, 0, 1) : 0;
+      factor = target > 0 ? clamp(rolling / target, 0, 1) : 0;
     } else if (p.type === 'friction') {
       factor = entries[p.id] || 0;
     } else {
       const val = entries[p.id] || 0;
-      factor = p.target > 0 ? clamp(val / p.target, 0, 1) : (val > 0 ? 1 : 0);
+      factor = target > 0 ? clamp(val / target, 0, 1) : (val > 0 ? 1 : 0);
     }
 
     if (factor === 0) continue;
@@ -147,7 +272,7 @@ export function recalculateGauges(state) {
     }
   }
 
-  // Passe 1 : appliquer base + deltas du jour
+  // Passe 1 : appliquer la baseline personnalisée du jour + les deltas
   const gaugeMap = {};
   for (const g of state.gauges) {
     const base = state.baseGauges[g.id] ?? g.baseline ?? 45;
@@ -159,12 +284,28 @@ export function recalculateGauges(state) {
     gaugeMap[g.id] = g;
   }
 
-  // Passe 2 : appliquer les plafonds systémiques (ex: Sommeil bas plafonne Testo et Focus)
+  // Passe 2 : plafonds systémiques (sommeil bas, dette de sommeil)
+  const sleepDebt = computeSleepDebtCaps(state);
   for (const g of state.gauges) {
     const { cap, cappedBy } = computeGaugeCeiling(g, gaugeMap);
-    if (g.value > cap) {
-      g.value = cap;
-      g.cappedBy = cappedBy;
+    let finalCap = cap;
+    let finalCappedBy = cappedBy;
+
+    const debtCap = sleepDebt.caps[g.id];
+    if (debtCap && debtCap.cap < finalCap) {
+      finalCap = debtCap.cap;
+      finalCappedBy = {
+        gaugeId: null,
+        gaugeName: debtCap.reason,
+        sourceValue: sleepDebt.debt,
+        cap: debtCap.cap,
+        reason: `${debtCap.reason} : ${sleepDebt.debt} h`
+      };
+    }
+
+    if (g.value > finalCap) {
+      g.value = finalCap;
+      g.cappedBy = finalCappedBy;
     }
   }
 
@@ -190,37 +331,51 @@ function syncMissingDefaultProtocols(state) {
 }
 
 /**
- * Gère le passage à un nouveau jour avec décroissance exponentielle vers la baseline.
+ * Gère le passage à un nouveau jour.
+ *
+ * Modèle « reset quotidien » : chaque journée repart de la baseline
+ * personnalisée (profil), puis les protocoles du jour la modifient. Rien n'est
+ * reporté d'hier, sauf les effets réellement transversaux modélisés :
+ * fenêtres glissantes 7 jours et dette de sommeil.
  */
 export function rolloverIfNeeded(state, todayKey = toDateKey()) {
   syncMissingDefaultProtocols(state);
+  ensureProfile(state);
+
   if (!state.currentDate) {
     state.currentDate = todayKey;
   }
+  if (state.version !== 2) {
+    state.version = 2;
+  }
+
   const elapsed = diffDays(state.currentDate, todayKey);
   if (elapsed <= 0) {
+    state.baseGauges = computeDailyBaselines(state, state.currentDate);
     return recalculateGauges(state);
   }
 
-  // S'assurer que la journée précédente est bien calculée et snapshottée
+  // Snapshot de la dernière journée connue avec son modèle d'origine
   recalculateGauges(state);
 
-  const newBase = {};
-  for (const g of state.gauges) {
-    const prevValue = g.value;
-    const baseline = g.baseline ?? 42;
-    const halfLife = Math.max(1, g.halfLifeDays ?? 4);
-    const decayFactor = Math.pow(0.5, elapsed / halfLife);
-    const decayed = baseline + (prevValue - baseline) * decayFactor;
-    newBase[g.id] = clamp(Math.round(decayed));
+  const startDate = state.currentDate;
+  // On ne remplit pas un historique infini : 90 jours suffisent pour les
+  // tendances et la dette de sommeil. Au-delà, on saute directement à today.
+  const fillDays = Math.min(elapsed, 90);
+  const firstFilled = elapsed - fillDays;
+
+  for (let i = firstFilled + 1; i <= elapsed; i++) {
+    const dayKey = addDays(startDate, i);
+    if (!state.logs[dayKey]) {
+      state.logs[dayKey] = { entries: {}, gaugeSnapshot: {} };
+    }
+    state.currentDate = dayKey;
+    state.baseGauges = computeDailyBaselines(state, dayKey);
+    recalculateGauges(state);
   }
 
-  state.baseGauges = newBase;
   state.currentDate = todayKey;
-  if (!state.logs[todayKey]) {
-    state.logs[todayKey] = { entries: {}, gaugeSnapshot: {} };
-  }
-
+  state.baseGauges = computeDailyBaselines(state, todayKey);
   return recalculateGauges(state);
 }
 
@@ -253,10 +408,11 @@ export function adjustProtocolEntry(state, protocolId, delta) {
 /**
  * Ajoute une jauge personnalisée.
  */
-export function addCustomGauge(state, { name, subtitle = '', icon = '📊', color = '#38bdf8', baseline = 45, halfLifeDays = 4 }) {
+export function addCustomGauge(state, { name, subtitle = '', icon = '📊', color = '#38bdf8', baseline = 45 }) {
   const cleanName = (name || '').trim();
   if (!cleanName) throw new Error('Le nom de la jauge est requis.');
 
+  const cleanBaseline = clamp(Number(baseline) || 45);
   const id = `gauge_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const gauge = {
     id,
@@ -264,15 +420,14 @@ export function addCustomGauge(state, { name, subtitle = '', icon = '📊', colo
     subtitle: subtitle.trim() || 'Jauge personnalisée',
     icon: icon || '📊',
     color,
-    value: baseline,
-    baseline: clamp(Number(baseline) || 45),
-    halfLifeDays: Math.max(1, Number(halfLifeDays) || 4),
+    value: cleanBaseline,
+    baseline: cleanBaseline,
     isCore: false,
     scienceSummary: 'Jauge personnalisée.'
   };
 
   state.gauges.push(gauge);
-  state.baseGauges[id] = gauge.baseline;
+  state.baseGauges[id] = cleanBaseline;
   return recalculateGauges(state);
 }
 

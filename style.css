@@ -860,6 +860,175 @@ textarea:focus {
   border-radius: 50%;
 }
 
+/* Profil physiologique */
+.profile-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.profile-strip-label {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.profile-chip {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.link-btn {
+  margin-left: auto;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.insight-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.insight-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.insight-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+
+.insight-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.insight-note {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.insight-card.good .insight-value { color: var(--emerald); }
+.insight-card.caution .insight-value { color: var(--amber); }
+.insight-card.warn .insight-value { color: var(--rose); }
+
+.profile-hint {
+  margin-top: 10px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.baseline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.baseline-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+}
+
+.baseline-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.baseline-diff {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.baseline-diff.pos { color: var(--emerald); }
+.baseline-diff.neg { color: var(--rose); }
+
+.science-ref-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.science-ref-list li {
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
+}
+
+.science-ref-list strong {
+  color: var(--text);
+}
+
+.science-ref-list a {
+  display: block;
+  margin-top: 2px;
+  color: var(--accent);
+  font-size: 0.7rem;
+  text-decoration: none;
+}
+
+.science-ref-list a:hover {
+  text-decoration: underline;
+}
+
+.science-disclaimer {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.07);
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.field-hint {
+  font-size: 0.73rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
 /* Toast */
 .toast {
   position: fixed;

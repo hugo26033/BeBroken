@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bebroken-cache-v7';
+const CACHE_NAME = 'bebroken-cache-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -8,7 +8,8 @@ const ASSETS = [
   './js/engine.js',
   './js/presets.js',
   './js/storage.js',
-  './js/charts.js'
+  './js/charts.js',
+  './js/profile.js'
 ];
 
 self.addEventListener('install', (event) => {

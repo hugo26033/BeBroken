@@ -9,9 +9,13 @@ import {
   addProtocol,
   deleteProtocol,
   getHistorySeries,
+  getProtocolTarget,
+  updateProfile,
+  computeSleepDebtHours,
   toDateKey
 } from './js/engine.js';
 import { PROTOCOL_CATEGORIES } from './js/presets.js';
+import { SCIENCE_REFERENCES, PROFILE_DISCLAIMER, computeAgeYears, getProfileMetrics } from './js/profile.js';
 import {
   loadState,
   saveState,
@@ -36,6 +40,41 @@ function escapeHtml(str) {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+function formatNumber(value, digits = 0) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
+  return Number(value).toLocaleString('fr-FR', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits
+  });
+}
+
+function formatHours(value) {
+  if (value === null || value === undefined) return '—';
+  return `${formatNumber(value, Number.isInteger(value) ? 0 : 1)} h`;
+}
+
+function formatLiters(ml) {
+  if (!ml) return '—';
+  return `${formatNumber(ml / 1000, 1)} L`;
+}
+
+function setFieldValue(id, value) {
+  const el = document.getElementById(id);
+  if (!el || document.activeElement === el) return;
+  el.value = value;
+}
+
+function activateTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === tabId);
+  });
+  document.querySelectorAll('.tab-content').forEach(c => {
+    c.classList.toggle('active', c.id === tabId);
+  });
+  if (tabId === 'tab-trends') renderTrends();
+  if (tabId === 'tab-profile') renderProfile();
 }
 
 function showToast(msg) {
@@ -97,7 +136,7 @@ function renderGauges() {
     const delta = g.todayDelta || 0;
     const deltaCls = delta > 0 ? 'pos' : delta < 0 ? 'neg' : 'zero';
     const deltaStr = delta > 0 ? `+${delta}` : `${delta}`;
-    const baselinePos = Math.max(0, Math.min(100, g.baseline ?? 45));
+    const baselinePos = Math.max(0, Math.min(100, state.baseGauges[g.id] ?? g.baseline ?? 45));
     const isSelected = selectedGaugeId === g.id;
 
     return `
@@ -113,7 +152,7 @@ function renderGauges() {
         <div class="gauge-col-label">
           <span class="gauge-icon">${escapeHtml(g.icon)}</span>
           <span class="gauge-name">${escapeHtml(g.name)}</span>
-          ${g.cappedBy ? `<span class="gauge-cap-dot" title="Plafonné à ${g.cappedBy.cap}%">⚠ ${g.cappedBy.cap}%</span>` : ''}
+          ${g.cappedBy ? `<span class="gauge-cap-dot" title="Plafonné à ${g.cappedBy.cap}%${g.cappedBy.reason ? ` — ${escapeHtml(g.cappedBy.reason)}` : ''}">⚠ ${g.cappedBy.cap}%</span>` : ''}
         </div>
       </div>
     `;
@@ -126,10 +165,15 @@ function renderGauges() {
       strip.innerHTML = '';
     } else {
       strip.classList.remove('hidden');
+      const capDetail = sel.cappedBy
+        ? (sel.cappedBy.reason
+          ? escapeHtml(sel.cappedBy.reason)
+          : `${escapeHtml(sel.cappedBy.gaugeName)} (${sel.cappedBy.sourceValue}%)`)
+        : '';
       strip.innerHTML = `
         <div>
           <strong>${escapeHtml(sel.icon)} ${escapeHtml(sel.name)}</strong> (${escapeHtml(sel.subtitle)}) — ${escapeHtml(sel.scienceSummary || '')}
-          ${sel.cappedBy ? `<span class="gauge-cap-warning"> · Plafonné à ${sel.cappedBy.cap}% par ${escapeHtml(sel.cappedBy.gaugeName)} (${sel.cappedBy.sourceValue}%)</span>` : ''}
+          ${sel.cappedBy ? `<span class="gauge-cap-warning"> · Plafonné à ${sel.cappedBy.cap}% par ${capDetail}</span>` : ''}
         </div>
         <button type="button" class="science-toggle" data-select-gauge="${escapeHtml(sel.id)}">✕</button>
       `;
@@ -157,9 +201,10 @@ function renderProtocols() {
   const gaugeById = Object.fromEntries(state.gauges.map(g => [g.id, g]));
 
   const isDone = (p) => {
+    const target = getProtocolTarget(state, p);
     if (p.type === 'friction') return (entries[p.id] || 0) > 0;
-    if (p.type === 'rolling_weekly') return getRollingTotal(state, p.id) >= p.target;
-    return (entries[p.id] || 0) >= p.target;
+    if (p.type === 'rolling_weekly') return getRollingTotal(state, p.id) >= target;
+    return (entries[p.id] || 0) >= target;
   };
 
   const positiveProtos = state.protocols.filter(p => p.active !== false && p.type !== 'friction');
@@ -248,6 +293,7 @@ function renderProtocols() {
 
 function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
   const isFriction = p.type === 'friction';
+  const target = getProtocolTarget(state, p);
   const rollingTotal = p.type === 'rolling_weekly' ? getRollingTotal(state, p.id) : 0;
 
   const impactTags = (p.impacts || []).map(imp => {
@@ -258,7 +304,7 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
   }).join('');
 
   const rollingTag = p.type === 'rolling_weekly'
-    ? `<span class="rolling-inline ${rollingTotal >= p.target ? 'ok' : ''}">7j: ${rollingTotal}/${p.target}${escapeHtml(p.unit)}</span>`
+    ? `<span class="rolling-inline ${rollingTotal >= target ? 'ok' : ''}">7j: ${formatNumber(rollingTotal, Number.isInteger(rollingTotal) ? 0 : 1)}/${formatNumber(target, Number.isInteger(target) ? 0 : 1)}${escapeHtml(p.unit)}</span>`
     : '';
 
   let controlsHtml = '';
@@ -274,8 +320,8 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
     const valLabel = isFriction
       ? `${todayVal}`
       : p.type === 'rolling_weekly'
-        ? `${todayVal}${escapeHtml(p.unit)}`
-        : `${todayVal}/${p.target}`;
+        ? `${formatNumber(todayVal, Number.isInteger(todayVal) ? 0 : 1)}${escapeHtml(p.unit)}`
+        : `${formatNumber(todayVal, Number.isInteger(todayVal) ? 0 : 1)}/${formatNumber(target, Number.isInteger(target) ? 0 : 1)}`;
 
     controlsHtml = `
       <div class="counter-inline">
@@ -283,7 +329,7 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${-step}">−</button>
         <span class="counter-val-sm ${isCompleted && !isFriction ? 'done' : ''}">${valLabel}</span>
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${step}">+</button>
-        ${p.type === 'counter' && todayVal < p.target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${p.target}">Max</button>` : ''}
+        ${p.type === 'counter' && todayVal < target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${target}">Max</button>` : ''}
       </div>
     `;
   }
@@ -325,12 +371,15 @@ function renderBuilder() {
 
   const gaugesList = document.getElementById('manage-gauges-list');
   if (gaugesList) {
-    gaugesList.innerHTML = state.gauges.map(g => `
-      <div class="manage-item">
-        <span>${escapeHtml(g.icon)} <strong>${escapeHtml(g.name)}</strong> · Base ${g.baseline}% · ½-vie ${g.halfLifeDays}j</span>
-        ${g.isCore ? '<span class="section-hint">Core</span>' : `<button type="button" class="btn-icon-del" data-del-gauge="${escapeHtml(g.id)}" title="Supprimer">✕</button>`}
-      </div>
-    `).join('');
+    gaugesList.innerHTML = state.gauges.map(g => {
+      const todayBase = state.baseGauges?.[g.id] ?? g.baseline;
+      return `
+        <div class="manage-item">
+          <span>${escapeHtml(g.icon)} <strong>${escapeHtml(g.name)}</strong> · Baseline du jour ${todayBase}%</span>
+          ${g.isCore ? '<span class="section-hint">Core</span>' : `<button type="button" class="btn-icon-del" data-del-gauge="${escapeHtml(g.id)}" title="Supprimer">✕</button>`}
+        </div>
+      `;
+    }).join('');
   }
 
   const protosList = document.getElementById('manage-protocols-list');
@@ -359,24 +408,133 @@ function renderTrends() {
   `).join('');
 }
 
+function renderProfileStrip() {
+  const el = document.getElementById('profile-strip');
+  if (!el) return;
+
+  const p = state.profile || {};
+  const m = getProfileMetrics(p, state.currentDate);
+  const hasProfile = Boolean(p.birthDate || p.heightCm || p.weightKg);
+
+  const chips = [];
+  if (m.age !== null) chips.push(`${m.age} ans`);
+  if (p.sex === 'male') chips.push('Homme');
+  else if (p.sex === 'female') chips.push('Femme');
+  if (p.heightCm) chips.push(`${formatNumber(p.heightCm, Number.isInteger(p.heightCm) ? 0 : 1)} cm`);
+  if (p.weightKg) chips.push(`${formatNumber(p.weightKg, Number.isInteger(p.weightKg) ? 0 : 1)} kg`);
+  if (m.bmi !== null) chips.push(`IMC ${formatNumber(m.bmi, 1)}`);
+  chips.push(`Sommeil ${formatHours(m.sleepHours)}`);
+  chips.push(`Protéines ${formatNumber(m.proteinGrams)} g`);
+  chips.push(`Eau ${formatLiters(m.hydrationMl)}`);
+  chips.push(`Pas ${formatNumber(m.steps)}`);
+  const sleepDebt = computeSleepDebtHours(state);
+  if (sleepDebt > 0) chips.push(`Dette sommeil ${formatNumber(sleepDebt, Number.isInteger(sleepDebt) ? 0 : 1)} h`);
+
+  el.innerHTML = `
+    <span class="profile-strip-label" title="Chaque jour, les jauges repartent de ta baseline personnalisée (profil), avant les protocoles du jour.">♻️ Reset quotidien</span>
+    ${chips.map(c => `<span class="profile-chip">${escapeHtml(c)}</span>`).join('')}
+    <button type="button" class="link-btn" data-goto-tab="tab-profile">
+      ${hasProfile ? 'Modifier le profil' : 'Compléter le profil'}
+    </button>
+  `;
+}
+
+function renderProfile() {
+  const p = state.profile || {};
+  const m = getProfileMetrics(p, state.currentDate);
+
+  setFieldValue('profile-birthdate', p.birthDate || '');
+  setFieldValue('profile-sex', p.sex || 'unspecified');
+  setFieldValue('profile-height', p.heightCm ?? '');
+  setFieldValue('profile-weight', p.weightKg ?? '');
+
+  const insightsEl = document.getElementById('profile-insights');
+  if (insightsEl) {
+    const bmiTone = m.bmi === null ? '' : (m.bmi >= 30 || m.bmi < 18.5 ? 'warn' : m.bmi >= 25 ? 'caution' : 'good');
+    const card = (label, value, note, tone = '') => `
+      <div class="insight-card ${tone}">
+        <span class="insight-label">${escapeHtml(label)}</span>
+        <strong class="insight-value">${escapeHtml(value)}</strong>
+        ${note ? `<span class="insight-note">${escapeHtml(note)}</span>` : ''}
+      </div>
+    `;
+
+    const missing = [];
+    if (!p.birthDate) missing.push('date de naissance');
+    if (!p.heightCm) missing.push('taille');
+    if (!p.weightKg) missing.push('poids');
+
+    insightsEl.innerHTML = `
+      <div class="insight-grid">
+        ${card('Âge', m.age !== null ? `${m.age} ans` : '—', m.age !== null ? 'Date de naissance' : 'Date de naissance requise')}
+        ${card('IMC', m.bmi !== null ? formatNumber(m.bmi, 1) : '—', m.bmiCategory || 'Taille + poids requis', bmiTone)}
+        ${card('Métabolisme de repos', m.bmr !== null ? `${formatNumber(m.bmr)} kcal` : '—', 'Mifflin-St Jeor')}
+        ${card('Dépense estimée', m.tdee !== null ? `${formatNumber(m.tdee)} kcal` : '—', '×1,4 (activité légère)')}
+        ${card('Sommeil cible', formatHours(m.sleepHours), 'AASM / SRS')}
+        ${card('Protéines', `${formatNumber(m.proteinGrams)} g`, 'ISSN / PROT-AGE')}
+        ${card('Eau totale', formatLiters(m.hydrationMl), 'EFSA (boissons + aliments)')}
+        ${card('Pas quotidiens', formatNumber(m.steps), 'Paluch 2022')}
+        ${card('Caféine', `${m.caffeineCutoffHours} h avant coucher`, 'Marge de sécurité')}
+      </div>
+      ${missing.length ? `<p class="profile-hint">Complète ${missing.join(', ')} pour affiner les cibles.</p>` : ''}
+      <p class="profile-hint">L’IMC ne distingue pas masse musculaire et masse grasse : à interpréter avec prudence.</p>
+    `;
+  }
+
+  const baselinesEl = document.getElementById('profile-baselines');
+  if (baselinesEl) {
+    baselinesEl.innerHTML = state.gauges.map(g => {
+      const base = state.baseGauges?.[g.id] ?? g.baseline ?? 45;
+      const configured = Number(g.baseline) || base;
+      const diff = Math.round(base - configured);
+      const diffStr = diff === 0
+        ? ''
+        : `<span class="baseline-diff ${diff > 0 ? 'pos' : 'neg'}">${diff > 0 ? '+' : ''}${diff}</span>`;
+      return `
+        <div class="baseline-row">
+          <span>${escapeHtml(g.icon)} ${escapeHtml(g.name)}</span>
+          <span class="baseline-value"><strong>${base}%</strong>${diffStr}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  const refsEl = document.getElementById('science-references');
+  if (refsEl) {
+    refsEl.innerHTML = SCIENCE_REFERENCES.map(ref => `
+      <li>
+        <strong>${escapeHtml(ref.topic)}</strong> — ${escapeHtml(ref.text)}
+        <a href="${escapeHtml(ref.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ref.source)}</a>
+      </li>
+    `).join('');
+  }
+
+  const disclaimerEl = document.getElementById('profile-disclaimer');
+  if (disclaimerEl) disclaimerEl.textContent = PROFILE_DISCLAIMER;
+}
+
 function renderAll() {
   renderTopbar();
   renderGauges();
+  renderProfileStrip();
   renderCategoryFilters();
   renderProtocols();
   renderBuilder();
   renderTrends();
+  renderProfile();
 }
 
 // --- Événements ---
 document.addEventListener('click', (e) => {
   const tabBtn = e.target.closest('.tab-btn');
   if (tabBtn) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
-    tabBtn.classList.add('active');
-    document.getElementById(tabBtn.dataset.tab)?.classList.add('active');
-    if (tabBtn.dataset.tab === 'tab-trends') renderTrends();
+    activateTab(tabBtn.dataset.tab);
+    return;
+  }
+
+  const gotoBtn = e.target.closest('[data-goto-tab]');
+  if (gotoBtn) {
+    activateTab(gotoBtn.dataset.gotoTab);
     return;
   }
 
@@ -491,20 +649,56 @@ document.getElementById('form-add-gauge')?.addEventListener('submit', (e) => {
       subtitle: document.getElementById('gauge-subtitle').value,
       icon: document.getElementById('gauge-icon').value,
       color: document.getElementById('gauge-color').value,
-      baseline: document.getElementById('gauge-baseline').value,
-      halfLifeDays: document.getElementById('gauge-halflife').value
+      baseline: document.getElementById('gauge-baseline').value
     });
     e.target.reset();
     document.getElementById('gauge-icon').value = '🧬';
     document.getElementById('gauge-color').value = '#38bdf8';
     document.getElementById('gauge-baseline').value = '45';
-    document.getElementById('gauge-halflife').value = '4';
     persist();
     renderAll();
     showToast('Nouvelle jauge créée');
   } catch (err) {
     showToast(err.message);
   }
+});
+
+// Formulaire profil physiologique
+document.getElementById('form-profile')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const birthDate = document.getElementById('profile-birthdate').value || null;
+  const sex = document.getElementById('profile-sex').value || 'unspecified';
+  const heightCm = document.getElementById('profile-height').value || null;
+  const weightKg = document.getElementById('profile-weight').value || null;
+
+  if (birthDate) {
+    const age = computeAgeYears(birthDate, state.currentDate);
+    if (age === null || age < 10 || age > 110) {
+      showToast('Date de naissance invalide (10 à 110 ans)');
+      return;
+    }
+  }
+
+  if (heightCm !== null) {
+    const h = Number(heightCm);
+    if (!Number.isFinite(h) || h < 100 || h > 250) {
+      showToast('Taille invalide (100 à 250 cm)');
+      return;
+    }
+  }
+
+  if (weightKg !== null) {
+    const w = Number(weightKg);
+    if (!Number.isFinite(w) || w < 20 || w > 300) {
+      showToast('Poids invalide (20 à 300 kg)');
+      return;
+    }
+  }
+
+  updateProfile(state, { birthDate, sex, heightCm, weightKg });
+  persist();
+  renderAll();
+  showToast('Profil enregistré · cibles et jauges recalées');
 });
 
 // Formulaire création de protocole
@@ -572,8 +766,8 @@ document.getElementById('input-import')?.addEventListener('change', (e) => {
 });
 
 document.getElementById('btn-reset')?.addEventListener('click', () => {
-  if (!confirm('Réinitialiser toutes les jauges et protocoles aux valeurs par défaut ?')) return;
-  state = createInitialState();
+  if (!confirm('Réinitialiser toutes les jauges et protocoles aux valeurs par défaut ? Ton profil sera conservé.')) return;
+  state = createInitialState(toDateKey(), state.profile);
   persist();
   renderAll();
   showToast('BeBroken réinitialisé');
@@ -632,6 +826,7 @@ if (syncConfig.token) document.getElementById('gist-token').value = syncConfig.t
 setSyncPill('Local', 'var(--border)');
 
 renderAll();
+persist(true);
 
 let swRegistration = null;
 if ('serviceWorker' in navigator) {
@@ -654,10 +849,21 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     swRegistration?.update().catch(() => {});
     const prevDate = state.currentDate;
-    rolloverIfNeeded(state);
+    rolloverIfNeeded(state, toDateKey());
     if (state.currentDate !== prevDate) {
       persist();
       renderAll();
+      showToast('Nouveau jour · jauges remises à niveau');
     }
   }
 });
+
+// Reset quotidien même si l'app reste ouverte au passage de minuit.
+setInterval(() => {
+  const today = toDateKey();
+  if (today === state.currentDate) return;
+  rolloverIfNeeded(state, today);
+  persist();
+  renderAll();
+  showToast('Nouveau jour · jauges remises à niveau');
+}, 60 * 1000);
