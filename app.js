@@ -815,6 +815,39 @@ document.getElementById('input-import')?.addEventListener('change', (e) => {
   e.target.value = '';
 });
 
+document.getElementById('btn-force-update')?.addEventListener('click', async () => {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+
+    // Recharge les URLs exactes utilisées par la page en ignorant le cache HTTP
+    // (GitHub Pages envoie max-age=600).
+    const scriptSrc = document.querySelector('script[type="module"]')?.getAttribute('src');
+    const styleHref = document.querySelector('link[rel="stylesheet"]')?.getAttribute('href');
+    const assets = [
+      scriptSrc,
+      styleHref,
+      './js/engine.js',
+      './js/presets.js',
+      './js/storage.js',
+      './js/charts.js',
+      './js/profile.js'
+    ].filter(Boolean);
+    await Promise.allSettled(assets.map(url => fetch(url, { cache: 'reload' })));
+  } catch {
+    // On recharge quand même avec un paramètre anti-cache.
+  }
+  const url = new URL(location.href);
+  url.searchParams.set('v', Date.now().toString(36));
+  location.replace(url.toString());
+});
+
 document.getElementById('btn-reset')?.addEventListener('click', () => {
   if (!confirm('Réinitialiser toutes les jauges et protocoles aux valeurs par défaut ? Ton profil sera conservé.')) return;
   state = createInitialState(toDateKey(), state.profile);
