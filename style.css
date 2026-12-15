@@ -318,6 +318,13 @@ body {
   color: var(--text);
 }
 
+.board-hint {
+  margin: 0 0 9px;
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  line-height: 1.45;
+}
+
 /* Tableau À faire / Fait */
 .todo-done-board {
   display: grid;
@@ -558,6 +565,79 @@ body {
   gap: 4px;
 }
 
+.counter-input {
+  width: 66px;
+  padding: 3px 4px;
+  text-align: center;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.counter-input::-webkit-outer-spin-button,
+.counter-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.counter-input:focus {
+  border-color: var(--accent);
+}
+
+.counter-main {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.counter-suffix,
+.counter-target {
+  font-size: 0.66rem;
+  line-height: 1.1;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.done-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-undo-sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.btn-undo-sm:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.badge-friction-sm {
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.12);
+  color: var(--rose);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .btn-step-sm {
   width: 24px;
   height: 24px;
@@ -583,18 +663,6 @@ body {
   color: var(--text-muted);
   font-size: 0.7rem;
   cursor: pointer;
-}
-
-.counter-val-sm {
-  min-width: 52px;
-  text-align: center;
-  font-size: 0.76rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.counter-val-sm.done {
-  color: #6ee7b7;
 }
 
 .science-toggle {

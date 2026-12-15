@@ -269,6 +269,7 @@ function renderProtocols() {
     : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById, true)).join('')}</tbody></table>`;
 
   container.innerHTML = `
+    <p class="board-hint">Une tâche passe automatiquement dans « Fait » dès que sa cible est atteinte. Pour les compteurs, tu peux saisir directement ta valeur réelle (ex. 10 000 pas).</p>
     <div class="todo-done-board">
       <div class="board-col">
         <div class="board-col-head todo">
@@ -308,28 +309,46 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
     : '';
 
   let controlsHtml = '';
-  if (p.type === 'boolean') {
-    const active = todayVal >= 1;
+  if (isCompleted) {
+    const badge = isFriction
+      ? `<span class="badge-friction-sm">⚠ Écart${todayVal > 1 ? ` ×${todayVal}` : ''}</span>`
+      : '<span class="badge-done-sm">✓ Fait</span>';
+    const undo = p.type === 'rolling_weekly'
+      ? ''
+      : `<button type="button" class="btn-undo-sm" data-undo-proto="${escapeHtml(p.id)}" title="Remettre dans À faire">↺</button>`;
+    controlsHtml = `<span class="done-actions">${badge}${undo}</span>`;
+  } else if (p.type === 'boolean') {
     controlsHtml = `
-      <button type="button" class="btn-check-sm ${active ? 'active' : ''}" data-toggle-proto="${escapeHtml(p.id)}">
-        ${active ? '✓ Fait' : 'Valider'}
+      <button type="button" class="btn-check-sm" data-toggle-proto="${escapeHtml(p.id)}">
+        Valider
       </button>
     `;
   } else {
     const step = p.step || 1;
-    const valLabel = isFriction
-      ? `${todayVal}`
+    const suffix = isFriction
+      ? ''
       : p.type === 'rolling_weekly'
-        ? `${formatNumber(todayVal, Number.isInteger(todayVal) ? 0 : 1)}${escapeHtml(p.unit)}`
-        : `${formatNumber(todayVal, Number.isInteger(todayVal) ? 0 : 1)}/${formatNumber(target, Number.isInteger(target) ? 0 : 1)}`;
+        ? `<span class="counter-suffix">${escapeHtml(p.unit)}</span>`
+        : `<span class="counter-target">/ ${formatNumber(target, Number.isInteger(target) ? 0 : 1)} ${escapeHtml(p.unit)}</span>`;
 
     controlsHtml = `
       <div class="counter-inline">
-        ${isCompleted && !isFriction ? '<span class="badge-done-sm">✓ Fait</span>' : ''}
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${-step}">−</button>
-        <span class="counter-val-sm ${isCompleted && !isFriction ? 'done' : ''}">${valLabel}</span>
+        <span class="counter-main">
+          <input
+            type="number"
+            class="counter-input"
+            data-input-proto="${escapeHtml(p.id)}"
+            value="${todayVal}"
+            min="0"
+            step="${step}"
+            inputmode="numeric"
+            aria-label="Valeur pour ${escapeHtml(p.title)}"
+          >
+          ${suffix}
+        </span>
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${step}">+</button>
-        ${p.type === 'counter' && todayVal < target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${target}">Max</button>` : ''}
+        ${p.type === 'counter' && todayVal < target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${target}" title="Remplir jusqu'à la cible">Cible</button>` : ''}
       </div>
     `;
   }
@@ -344,7 +363,7 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
             <span class="action-title">${escapeHtml(p.title)}</span>
             ${p.scienceNote ? `<button type="button" class="science-toggle" data-toggle-science="p_${escapeHtml(p.id)}" title="Explication scientifique">🧬</button>` : ''}
           </div>
-          <div class="action-meta">${impactTags}${rollingTag}</div>
+          ${isCompleted ? '' : `<div class="action-meta">${impactTags}${rollingTag}</div>`}
           ${showSci && p.scienceNote ? `<div class="row-science-note">${escapeHtml(p.scienceNote)}</div>` : ''}
         </div>
       </td>
@@ -613,6 +632,14 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  const undoBtn = e.target.closest('[data-undo-proto]');
+  if (undoBtn) {
+    setProtocolEntry(state, undoBtn.dataset.undoProto, 0);
+    persist();
+    renderAll();
+    return;
+  }
+
   const delGauge = e.target.closest('[data-del-gauge]');
   if (delGauge) {
     deleteCustomGauge(state, delGauge.dataset.delGauge);
@@ -638,6 +665,29 @@ document.addEventListener('click', (e) => {
     rangeBtn.classList.add('active');
     renderTrends();
   }
+});
+
+// Saisie directe d'un compteur (ex. 10 000 pas)
+document.addEventListener('change', (e) => {
+  const input = e.target.closest?.('[data-input-proto]');
+  if (!input) return;
+  const id = input.dataset.inputProto;
+  const value = Math.max(0, Number(input.value) || 0);
+  setProtocolEntry(state, id, value);
+  persist();
+  renderAll();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const input = e.target.closest?.('[data-input-proto]');
+  if (!input) return;
+  e.preventDefault();
+  input.blur();
+});
+
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches?.('[data-input-proto]')) e.target.select();
 });
 
 // Formulaire création de jauge
