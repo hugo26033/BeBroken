@@ -138,6 +138,110 @@ export function getProtocolTarget(state, protocol) {
   }
 }
 
+function normalizeUnit(unit) {
+  return String(unit || '').trim().toLowerCase();
+}
+
+function isMinuteUnit(unit) {
+  return ['min', 'mn', 'minute', 'minutes'].includes(unit);
+}
+
+function isHourUnit(unit) {
+  return ['h', 'hr', 'hrs', 'heure', 'heures'].includes(unit);
+}
+
+function roundValue(value) {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Convertit une durée exprimée en heures vers l'unité du protocole.
+ * Un protocole en minutes (ex. 90 min) reçoit 90 ; un protocole en heures
+ * (ex. 1,5 h) reçoit 1.5.
+ */
+function durationToUnit(hours, unit) {
+  if (isMinuteUnit(unit)) return roundValue(hours * 60);
+  return roundValue(hours);
+}
+
+/**
+ * Convertit une durée exprimée en minutes vers l'unité du protocole.
+ */
+function minutesToUnit(minutes, unit) {
+  if (isHourUnit(unit)) return roundValue(minutes / 60);
+  return roundValue(minutes);
+}
+
+/**
+ * Parse la saisie d'un compteur.
+ *
+ * Accepte les nombres (1,5 / 1.5), les durées textuelles (1h30, 1 h 30,
+ * 1:30, 90 min) et les valeurs entières. La durée est convertie dans l'unité
+ * du protocole quand elle est connue (h ou min).
+ *
+ * Retourne `null` si la saisie n'est pas exploitable.
+ */
+export function parseProtocolInput(raw, protocol = {}) {
+  if (raw === null || raw === undefined) return null;
+
+  const unit = normalizeUnit(protocol.unit);
+  const text = String(raw)
+    .trim()
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/,/g, '.');
+
+  if (!text) return null;
+
+  // 1h30, 1 h 30, 1h30min, 1.5h, 1 heure 30
+  const hourMatch = text.match(/^(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|heure|heures?)(?:\s*(\d{1,2}))?(?:\s*(?:min|mn|minutes?))?$/i);
+  if (hourMatch) {
+    const hours = Number(hourMatch[1]) + (hourMatch[2] ? Number(hourMatch[2]) / 60 : 0);
+    return durationToUnit(hours, unit);
+  }
+
+  // 1:30
+  const colonMatch = text.match(/^(\d+)\s*:\s*(\d{1,2})$/);
+  if (colonMatch) {
+    const hours = Number(colonMatch[1]) + Number(colonMatch[2]) / 60;
+    return durationToUnit(hours, unit);
+  }
+
+  // 90 min, 45 minutes
+  const minuteMatch = text.match(/^(\d+(?:\.\d+)?)\s*(?:min|mn|minutes?)$/i);
+  if (minuteMatch) {
+    return minutesToUnit(Number(minuteMatch[1]), unit);
+  }
+
+  const numeric = Number(text.replace(/\s+/g, ''));
+  return Number.isFinite(numeric) ? roundValue(numeric) : null;
+}
+
+/**
+ * Indique si un protocole est validé (colonne « Fait ») pour une journée.
+ *
+ * La cible réelle est utilisée (et non 1 en dur), ce qui permet de valider
+ * aussi les objectifs décimaux (ex. 1h30 = 1,5) et les protocoles booléens
+ * dont la cible aurait été réglée au-dessus de 1.
+ */
+export function isProtocolDone(state, protocol, dateKey = state.currentDate) {
+  if (!protocol) return false;
+
+  const entries = state.logs[dateKey]?.entries || {};
+  const value = Number(entries[protocol.id]) || 0;
+  const target = getProtocolTarget(state, protocol);
+  const epsilon = 1e-6;
+
+  if (protocol.type === 'friction') return value > 0;
+
+  if (protocol.type === 'rolling_weekly') {
+    const rolling = getRollingTotal(state, protocol.id, dateKey, protocol.windowDays || 7);
+    return rolling + epsilon >= target;
+  }
+
+  return value + epsilon >= target;
+}
+
 /**
  * Met à jour le profil et recalcule la baseline du jour.
  */
@@ -387,7 +491,11 @@ export function setProtocolEntry(state, protocolId, value) {
   if (!state.logs[today]) {
     state.logs[today] = { entries: {}, gaugeSnapshot: {} };
   }
-  const cleanVal = Math.max(0, Number(value) || 0);
+  const protocol = state.protocols.find(p => p.id === protocolId);
+  const parsed = parseProtocolInput(value, protocol);
+  // On arrondit à 2 décimales pour éviter les dérives des pas décimaux
+  // (0.1 + 0.2 + 0.2...).
+  const cleanVal = parsed === null ? 0 : Math.max(0, roundValue(parsed));
   if (cleanVal === 0) {
     delete state.logs[today].entries[protocolId];
   } else {

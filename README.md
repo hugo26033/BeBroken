@@ -5,7 +5,7 @@
 ## Fonctionnalités principales
 
 - **Cockpit Physiologique** : 5 jauges de base (*Dopamine*, *Testostérone*, *Focus*, *Sommeil & Récup*, *Training*) + création de jauges personnalisées.
-- **Compteurs** : saisie directe de la valeur réelle (ex. 10 000 pas), boutons +/− et remplissage à la cible. Une tâche passe automatiquement dans « Fait » quand sa cible est atteinte.
+- **Compteurs** : saisie directe de la valeur réelle (ex. 10 000 pas, 1h30, 1,5 h), boutons +/− et remplissage à la cible. Une tâche passe automatiquement dans « Fait » dès que sa cible réelle est atteinte, y compris pour les objectifs décimaux (1h30 = 1,5).
 - **Profil physiologique** : date de naissance, sexe, taille et poids → âge, IMC, métabolisme de repos (Mifflin-St Jeor) et cibles personnalisées.
 - **Reset quotidien** : chaque jour, les jauges repartent de leur baseline personnalisée, puis les protocoles du jour les modifient. Aucun bonus d'hier n'est reporté, hormis les effets transversaux explicitement modélisés (fenêtres 7 jours, dette de sommeil).
 - **Modèle scientifique** :

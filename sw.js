@@ -1,5 +1,5 @@
-const CACHE_NAME = 'bebroken-cache-v10';
-const ASSET_VERSION = '10';
+const CACHE_NAME = 'bebroken-cache-v11';
+const ASSET_VERSION = '11';
 
 const ASSETS = [
   './',

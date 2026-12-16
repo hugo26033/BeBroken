@@ -10,6 +10,8 @@ import {
   deleteProtocol,
   getHistorySeries,
   getProtocolTarget,
+  isProtocolDone,
+  parseProtocolInput,
   updateProfile,
   computeSleepDebtHours,
   toDateKey
@@ -58,6 +60,11 @@ function formatHours(value) {
 function formatLiters(ml) {
   if (!ml) return '—';
   return `${formatNumber(ml / 1000, 1)} L`;
+}
+
+function formatCounterValue(value) {
+  const n = Number(value) || 0;
+  return String(n).replace('.', ',');
 }
 
 function setFieldValue(id, value) {
@@ -200,12 +207,7 @@ function renderProtocols() {
   const entries = state.logs[state.currentDate]?.entries || {};
   const gaugeById = Object.fromEntries(state.gauges.map(g => [g.id, g]));
 
-  const isDone = (p) => {
-    const target = getProtocolTarget(state, p);
-    if (p.type === 'friction') return (entries[p.id] || 0) > 0;
-    if (p.type === 'rolling_weekly') return getRollingTotal(state, p.id) >= target;
-    return (entries[p.id] || 0) >= target;
-  };
+  const isDone = (p) => isProtocolDone(state, p);
 
   const positiveProtos = state.protocols.filter(p => p.active !== false && p.type !== 'friction');
   const doneCount = positiveProtos.filter(isDone).length;
@@ -269,7 +271,7 @@ function renderProtocols() {
     : `<table class="action-table"><tbody>${list.map(p => renderActionRow(p, entries[p.id] || 0, gaugeById, true)).join('')}</tbody></table>`;
 
   container.innerHTML = `
-    <p class="board-hint">Une tâche passe automatiquement dans « Fait » dès que sa cible est atteinte. Pour les compteurs, tu peux saisir directement ta valeur réelle (ex. 10 000 pas).</p>
+    <p class="board-hint">Une tâche passe automatiquement dans « Fait » dès que sa cible est atteinte. Pour les compteurs, tu peux saisir directement ta valeur réelle (ex. 10 000 pas, 1h30 ou 1,5 h).</p>
     <div class="todo-done-board">
       <div class="board-col">
         <div class="board-col-head todo">
@@ -295,7 +297,15 @@ function renderProtocols() {
 function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
   const isFriction = p.type === 'friction';
   const target = getProtocolTarget(state, p);
+  const today = Number(todayVal) || 0;
   const rollingTotal = p.type === 'rolling_weekly' ? getRollingTotal(state, p.id) : 0;
+  const epsilon = 1e-6;
+  const step = Number(p.step) > 0 ? Number(p.step) : (Number.isInteger(target) ? 1 : 0.5);
+  const rollingBeforeToday = rollingTotal - today;
+  const remainingToday = p.type === 'rolling_weekly'
+    ? Math.max(0, target - rollingBeforeToday)
+    : target;
+  const canFillTarget = !isFriction && remainingToday > today + epsilon;
 
   const impactTags = (p.impacts || []).map(imp => {
     const g = gaugeById[imp.gaugeId];
@@ -311,20 +321,19 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
   let controlsHtml = '';
   if (isCompleted) {
     const badge = isFriction
-      ? `<span class="badge-friction-sm">⚠ Écart${todayVal > 1 ? ` ×${todayVal}` : ''}</span>`
+      ? `<span class="badge-friction-sm">⚠ Écart${today > 1 ? ` ×${today}` : ''}</span>`
       : '<span class="badge-done-sm">✓ Fait</span>';
     const undo = p.type === 'rolling_weekly'
       ? ''
       : `<button type="button" class="btn-undo-sm" data-undo-proto="${escapeHtml(p.id)}" title="Remettre dans À faire">↺</button>`;
     controlsHtml = `<span class="done-actions">${badge}${undo}</span>`;
-  } else if (p.type === 'boolean') {
+  } else if (p.type === 'boolean' && target <= 1 + epsilon) {
     controlsHtml = `
       <button type="button" class="btn-check-sm" data-toggle-proto="${escapeHtml(p.id)}">
         Valider
       </button>
     `;
   } else {
-    const step = p.step || 1;
     const suffix = isFriction
       ? ''
       : p.type === 'rolling_weekly'
@@ -336,19 +345,19 @@ function renderActionRow(p, todayVal, gaugeById, isCompleted = false) {
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${-step}">−</button>
         <span class="counter-main">
           <input
-            type="number"
+            type="text"
             class="counter-input"
             data-input-proto="${escapeHtml(p.id)}"
-            value="${todayVal}"
-            min="0"
-            step="${step}"
-            inputmode="numeric"
+            value="${escapeHtml(formatCounterValue(today))}"
+            inputmode="decimal"
+            enterkeyhint="done"
+            autocomplete="off"
             aria-label="Valeur pour ${escapeHtml(p.title)}"
           >
           ${suffix}
         </span>
         <button type="button" class="btn-step-sm" data-step-proto="${escapeHtml(p.id)}" data-delta="${step}">+</button>
-        ${p.type === 'counter' && todayVal < target ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${target}" title="Remplir jusqu'à la cible">Cible</button>` : ''}
+        ${canFillTarget ? `<button type="button" class="btn-max-sm" data-set-proto="${escapeHtml(p.id)}" data-val="${remainingToday}" title="Remplir jusqu'à la cible">Cible</button>` : ''}
       </div>
     `;
   }
@@ -609,8 +618,12 @@ document.addEventListener('click', (e) => {
   const toggleBtn = e.target.closest('[data-toggle-proto]');
   if (toggleBtn) {
     const id = toggleBtn.dataset.toggleProto;
+    const protocol = state.protocols.find(p => p.id === id);
+    const target = getProtocolTarget(state, protocol);
     const cur = state.logs[state.currentDate]?.entries?.[id] || 0;
-    setProtocolEntry(state, id, cur >= 1 ? 0 : 1);
+    // Valider pose la vraie cible (et non 1 en dur), pour que les objectifs
+    // décimaux (ex. 1h30 = 1,5) puissent aussi passer dans « Fait ».
+    setProtocolEntry(state, id, cur + 1e-6 >= target ? 0 : target);
     persist();
     renderAll();
     return;
@@ -626,7 +639,7 @@ document.addEventListener('click', (e) => {
 
   const setBtn = e.target.closest('[data-set-proto]');
   if (setBtn) {
-    setProtocolEntry(state, setBtn.dataset.setProto, Number(setBtn.dataset.val));
+    setProtocolEntry(state, setBtn.dataset.setProto, setBtn.dataset.val);
     persist();
     renderAll();
     return;
@@ -667,12 +680,25 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// Saisie directe d'un compteur (ex. 10 000 pas)
+// Saisie directe d'un compteur (ex. 10 000 pas, 1h30, 1,5 h)
 document.addEventListener('change', (e) => {
   const input = e.target.closest?.('[data-input-proto]');
   if (!input) return;
   const id = input.dataset.inputProto;
-  const value = Math.max(0, Number(input.value) || 0);
+  const protocol = state.protocols.find(p => p.id === id);
+  const raw = input.value.trim();
+  if (raw === '') {
+    setProtocolEntry(state, id, 0);
+    persist();
+    renderAll();
+    return;
+  }
+  const value = parseProtocolInput(raw, protocol);
+  if (value === null) {
+    renderAll();
+    showToast('Valeur invalide — utilise un nombre ou une durée (ex. 1h30)');
+    return;
+  }
   setProtocolEntry(state, id, value);
   persist();
   renderAll();

@@ -12,6 +12,8 @@ import {
   deleteProtocol,
   getHistorySeries,
   getProtocolTarget,
+  isProtocolDone,
+  parseProtocolInput,
   updateProfile,
   recalculateGauges,
   computeSleepDebtHours
@@ -265,5 +267,76 @@ describe('BeBroken Physiological Engine', () => {
     rolloverIfNeeded(state, '2026-12-12');
     assert.ok(state.protocols.some(p => p.id === 'deep_work_50'));
     assert.equal(state.protocols.some(p => p.id === 'english_podcasts'), false);
+  });
+
+  it('parses decimal and duration counter inputs in the protocol unit', () => {
+    assert.equal(parseProtocolInput('1,5', { unit: 'h' }), 1.5);
+    assert.equal(parseProtocolInput('1.5', { unit: 'h' }), 1.5);
+    assert.equal(parseProtocolInput('1h30', { unit: 'h' }), 1.5);
+    assert.equal(parseProtocolInput('1 h 30', { unit: 'min' }), 90);
+    assert.equal(parseProtocolInput('1:30', { unit: 'min' }), 90);
+    assert.equal(parseProtocolInput('90 min', { unit: 'h' }), 1.5);
+    assert.equal(parseProtocolInput('90 min', { unit: 'min' }), 90);
+    assert.equal(parseProtocolInput('8', { unit: 'h' }), 8);
+    assert.equal(parseProtocolInput('10 000', { unit: 'pas' }), 10000);
+    assert.equal(parseProtocolInput('abc', { unit: 'h' }), null);
+    assert.equal(parseProtocolInput('', { unit: 'h' }), null);
+  });
+
+  it('validates decimal targets (1h30 = 1.5) for boolean and counter protocols', () => {
+    const state = createInitialState('2026-12-12');
+    addProtocol(state, {
+      title: 'Cycle Ultrafocus 1h30',
+      category: 'Cognition & Langues',
+      type: 'boolean',
+      target: 1.5,
+      unit: 'h',
+      step: 0.5,
+      impacts: [{ gaugeId: 'focus', delta: 10 }]
+    });
+    const boolProto = state.protocols.find(p => p.title === 'Cycle Ultrafocus 1h30');
+
+    // L'ancien bouton « Valider » posait 1 : la cible 1,5 n'était jamais atteinte.
+    setProtocolEntry(state, boolProto.id, 1);
+    assert.equal(isProtocolDone(state, boolProto), false);
+
+    setProtocolEntry(state, boolProto.id, boolProto.target);
+    assert.equal(state.logs[state.currentDate].entries[boolProto.id], 1.5);
+    assert.equal(isProtocolDone(state, boolProto), true);
+
+    addProtocol(state, {
+      title: 'Saisie durée',
+      category: 'Cognition & Langues',
+      type: 'counter',
+      target: 1.5,
+      unit: 'h',
+      step: 0.5,
+      impacts: []
+    });
+    const counterProto = state.protocols.find(p => p.title === 'Saisie durée');
+    setProtocolEntry(state, counterProto.id, '1h30');
+    assert.equal(state.logs[state.currentDate].entries[counterProto.id], 1.5);
+    assert.equal(isProtocolDone(state, counterProto), true);
+  });
+
+  it('avoids floating point drift with small decimal steps', () => {
+    const state = createInitialState('2026-12-12');
+    addProtocol(state, {
+      title: 'Pas de 0,1',
+      category: 'Cognition & Langues',
+      type: 'counter',
+      target: 1.5,
+      unit: 'h',
+      step: 0.1,
+      impacts: []
+    });
+    const proto = state.protocols.find(p => p.title === 'Pas de 0,1');
+
+    for (let i = 0; i < 15; i++) {
+      adjustProtocolEntry(state, proto.id, 0.1);
+    }
+
+    assert.equal(state.logs[state.currentDate].entries[proto.id], 1.5);
+    assert.equal(isProtocolDone(state, proto), true);
   });
 });
